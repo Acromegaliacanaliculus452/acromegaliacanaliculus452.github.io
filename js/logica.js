@@ -1,5 +1,9 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
+  /* Se ve en Más (Ajustes). Al publicar: subir este número junto con CACHE_NAME en sw.js. */
+  const VERSION = { numero: 7, fecha: '2026-12-05' };
+
+
   const ESTADOS = [
     { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
     { id: 'diagnostico', nombre: 'En diagnóstico', color: '#a97aff' },
@@ -154,7 +158,7 @@
     return { cambios, nuevos, actualizados };
   }
 
-  const api = { ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
+  const api = { VERSION, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;
