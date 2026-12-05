@@ -3,7 +3,7 @@
   const { ui, seguridad, nube, drive } = window.TSI;
   const { esc, campo, selector } = ui;
   const repintar = () => window.TSI.app.pintar(true);
-  const claveDe = (etiqueta, nombre, auto = 'current-password') => campo(etiqueta, nombre, '', `type="password" required autocomplete="${auto}"`, 'ancho');
+  const claveDe = (etiqueta, nombre) => campo(etiqueta, nombre, '', `${ui.tipoClave} required`, 'ancho');
 
   /* La llave de recuperación se muestra una sola vez; nada queda en firme hasta confirmar. */
   function mostrarLlave(codigo, boton, alConfirmar) {
@@ -28,7 +28,7 @@
     ui.ventana({
       titulo: 'Crear clave maestra', boton: 'Continuar',
       cuerpo: `<p class="sub" style="margin-bottom:12px">Antes de cifrar se descargará un respaldo protegido con esta misma clave.</p>
-        <div class="rejilla">${claveDe('Clave maestra (mínimo 8) *', 'clave', 'new-password')}${claveDe('Repítela *', 'clave2', 'new-password')}</div>`,
+        <div class="rejilla">${claveDe('Clave maestra (mínimo 8) *', 'clave')}${claveDe('Repítela *', 'clave2')}</div>`,
       alGuardar: async (v) => {
         seguridad.validarNueva(v.clave, v.clave2);
         ui.aviso('Preparando el respaldo…');
@@ -60,7 +60,7 @@
     caja.querySelector('#bloquear').onclick = () => seguridad.bloquear();
     caja.querySelector('#cambiar').onclick = () => ui.ventana({
       titulo: 'Cambiar clave maestra', boton: 'Cambiar',
-      cuerpo: `<div class="rejilla">${claveDe('Clave actual *', 'actual')}${claveDe('Clave nueva *', 'nueva', 'new-password')}${claveDe('Repite la nueva *', 'nueva2', 'new-password')}</div>`,
+      cuerpo: `<div class="rejilla">${claveDe('Clave actual *', 'actual')}${claveDe('Clave nueva *', 'nueva')}${claveDe('Repite la nueva *', 'nueva2')}</div>`,
       alGuardar: async (v) => { seguridad.validarNueva(v.nueva, v.nueva2); await seguridad.cambiarClave(v.actual, v.nueva); ui.aviso('Clave cambiada'); }
     });
     caja.querySelector('#llave').onclick = () => ui.ventana({

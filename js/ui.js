@@ -101,6 +101,18 @@
 
   const campo = (etiqueta, nombre, valor = '', extra = '', clase = '') =>
     `<div class="${clase}"><label for="f-${nombre}">${etiqueta}</label><input id="f-${nombre}" name="${nombre}" value="${esc(valor)}" ${extra}></div>`;
+  /* Campos de clave. En el PC van como texto tapado con puntos: así el navegador no los rellena ni
+     ofrece guardarlos. En pantallas táctiles siguen como contraseña, para que el teclado del celular
+     no aprenda la clave. El tapado va en el propio campo: nunca puede quedar a la vista por una hoja
+     de estilos vieja. */
+  const sinGestor = !!(window.CSS && CSS.supports('-webkit-text-security', 'disc')) && matchMedia('(pointer: fine)').matches;
+  const tipoClave = (sinGestor
+    ? 'type="text" style="-webkit-text-security:disc" autocapitalize="none" autocorrect="off" spellcheck="false"'
+    : 'type="password"') + ' data-clave autocomplete="off"';
+  ['copy', 'cut', 'dragstart'].forEach((nombre) => document.addEventListener(nombre, (e) => {
+    const el = document.activeElement;
+    if (el && el.matches('input[data-clave]')) e.preventDefault();
+  }));
   const area = (etiqueta, nombre, valor = '', extra = '', clase = 'ancho') =>
     `<div class="${clase}"><label for="f-${nombre}">${etiqueta}</label><textarea id="f-${nombre}" name="${nombre}" ${extra}>${esc(valor)}</textarea></div>`;
   const selector = (etiqueta, nombre, opciones, valor, clase = '') =>
@@ -209,7 +221,7 @@
 
   window.TSI.ui = {
     esc, pesos, fecha, fechaHora, hoy, nombreMes, equipoTexto, icono, chip, filaOrden, aviso, ventana, confirmar,
-    valido, leer, campo, area, selector, casillas, evidencias, urlDe, liberarUrls, visor, htmlFirma, activarFirma, enlaceWhatsApp, descargar
+    valido, leer, campo, tipoClave, area, selector, casillas, evidencias, urlDe, liberarUrls, visor, htmlFirma, activarFirma, enlaceWhatsApp, descargar
   };
   window.TSI.vistas = {};
 })();

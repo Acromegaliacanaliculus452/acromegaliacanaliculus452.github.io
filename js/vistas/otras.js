@@ -142,7 +142,7 @@
 
     raiz.querySelector('#exportar').onclick = () => ui.ventana({
       titulo: 'Crear respaldo cifrado', boton: 'Crear y descargar',
-      cuerpo: `<div class="rejilla">${campo('Clave del respaldo (mínimo 8) *', 'clave', '', 'type="password" required minlength="8" autocomplete="new-password"', 'ancho')}${campo('Repite la clave *', 'clave2', '', 'type="password" required autocomplete="new-password"', 'ancho')}</div>`,
+      cuerpo: `<div class="rejilla">${campo('Clave del respaldo (mínimo 8) *', 'clave', '', `${ui.tipoClave} required minlength="8"`, 'ancho')}${campo('Repite la clave *', 'clave2', '', `${ui.tipoClave} required`, 'ancho')}</div>`,
       alGuardar: async (v) => {
         if (v.clave.length < 8) { ui.aviso('La clave debe tener al menos 8 caracteres.', true); return false; }
         if (v.clave !== v.clave2) { ui.aviso('Las claves no coinciden.', true); return false; }
@@ -153,7 +153,7 @@
     });
     raiz.querySelector('#importar').onclick = () => ui.ventana({
       titulo: 'Importar respaldo', boton: 'Importar y unir',
-      cuerpo: `<div class="rejilla"><div class="ancho"><label>Archivo de respaldo *</label><input type="file" id="archivo" required></div>${campo('Clave del respaldo *', 'clave', '', 'type="password" required autocomplete="off"', 'ancho')}</div>`,
+      cuerpo: `<div class="rejilla"><div class="ancho"><label>Archivo de respaldo *</label><input type="file" id="archivo" required></div>${campo('Clave del respaldo *', 'clave', '', `${ui.tipoClave} required`, 'ancho')}</div>`,
       alGuardar: async (v, form) => {
         const r = await window.TSI.respaldo.importar(form.querySelector('#archivo').files[0], v.clave);
         ui.aviso(`Listo: ${r.ordenes.nuevos} órdenes nuevas, ${r.ordenes.actualizados} actualizadas, ${r.fotos} fotos.`);

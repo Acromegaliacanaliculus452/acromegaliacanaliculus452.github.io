@@ -76,7 +76,7 @@
       const marco = (cuerpo) => { d.innerHTML = `<div class="caja"><img src="img/icon-192.png" alt=""><h1>TSI TechControl</h1>${cuerpo}<p class="mensaje" role="status"></p></div>`; };
 
       const normal = () => {
-        marco(`<form novalidate><label for="b-clave">Clave maestra</label><input id="b-clave" type="password" autocomplete="current-password">
+        marco(`<form novalidate><label for="b-clave">Clave maestra</label><input id="b-clave" ${ui.tipoClave}>
           <button class="btn">Desbloquear</button></form>
           ${llavero.huella ? '<button type="button" class="btn sec" data-huella>Usar huella</button>' : ''}
           <button type="button" class="enlace" data-olvide>Olvidé mi clave</button>`);
@@ -93,8 +93,8 @@
       };
       const recuperar = () => {
         marco(`<form novalidate><label for="r-llave">Llave de recuperación</label><input id="r-llave" autocomplete="off" placeholder="TSI-XXXX-XXXX-…">
-          <label for="r-clave">Clave maestra nueva</label><input id="r-clave" type="password" autocomplete="new-password">
-          <label for="r-clave2">Repite la clave nueva</label><input id="r-clave2" type="password" autocomplete="new-password">
+          <label for="r-clave">Clave maestra nueva</label><input id="r-clave" ${ui.tipoClave}>
+          <label for="r-clave2">Repite la clave nueva</label><input id="r-clave2" ${ui.tipoClave}>
           <button class="btn">Recuperar acceso</button></form><button type="button" class="enlace" data-volver>Volver</button>`);
         const form = d.querySelector('form');
         form.onsubmit = (ev) => {
