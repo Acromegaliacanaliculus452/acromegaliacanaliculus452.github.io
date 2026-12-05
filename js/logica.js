@@ -1,8 +1,7 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
   /* Se ve en Más (Ajustes). Al publicar: subir este número junto con CACHE_NAME en sw.js. */
-  const VERSION = { numero: 7, fecha: '2026-12-05' };
-
+  const VERSION = { numero: 8, fecha: '2026-12-05' };
 
   const ESTADOS = [
     { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
@@ -35,6 +34,72 @@
     const total = base + iva;
     const pagado = (orden.pagos || []).filter((p) => !p.anulado).reduce((s, p) => s + num(p.monto), 0);
     return { subtotal, descuento, iva, total, costo, utilidad: base - costo, pagado, saldo: total - pagado };
+  }
+
+  /* ===== Mensajes al cliente (WhatsApp), según el momento de la orden ===== */
+  const plata = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v || 0)).toLocaleString('es-CO');
+  const dia = (d, conAnio) => d.toLocaleDateString('es-CO', Object.assign({ day: 'numeric', month: 'long' }, conAnio ? { year: 'numeric' } : {}));
+  const frase = (texto) => {
+    const s = String(texto || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    return s.length > 220 ? s.slice(0, 219).trim() + '…' : s.replace(/[.;,\s]+$/, '') + '.';
+  };
+
+  /* momento: un estado de la orden (por defecto, el actual). adjunto: "la cotización", etc. */
+  function mensajeCliente(o, { cliente = '', negocio = {}, momento = o.estado, adjunto = '' } = {}) {
+    const cot = o.cotizacion || {}, d = o.diagnostico || {}, s = o.salida || {};
+    if (momento === 'cotizado' && cot.estado === 'aprobada') momento = 'aprobado';
+    const sinReparar = cot.estado === 'rechazada';
+    /* Con la cotización rechazada solo se cobra el diagnóstico, aunque el equipo siga en el taller. */
+    const t = totales(Object.assign({}, o, { estado: momento === 'listo' && sinReparar ? 'devuelto' : momento }), negocio.ivaPorcentaje);
+    const equipo = [o.equipo.tipo, o.equipo.marca, o.equipo.modelo].filter(Boolean).join(' ');
+    const ref = `${equipo} (orden ${o.numero})`;
+    const pendiente = t.saldo > 0 ? `Saldo pendiente: ${plata(t.saldo)}.` : '';
+    const partes = [];
+    let pregunta = '';
+
+    if (momento === 'recibido') {
+      const promesa = o.ingreso && o.ingreso.fechaPromesa;
+      partes.push(`Recibimos tu ${ref}. Te avisamos cuando tengamos el diagnóstico.`,
+        promesa ? `Entrega estimada: ${dia(new Date(promesa + 'T00:00:00'))}.` : '',
+        t.pagado ? `Abono recibido: ${plata(t.pagado)}.` : '');
+    } else if (momento === 'diagnostico') {
+      partes.push(`Estamos revisando tu ${ref}. Pronto te contamos qué tiene y cuánto cuesta.`);
+    } else if (momento === 'cotizado') {
+      const hallado = frase(d.causa || d.hallazgos), consejo = frase(d.recomendacion);
+      partes.push(`Ya revisamos tu ${ref}.`, hallado && `Encontramos: ${hallado}`, consejo && `Recomendamos: ${consejo}`);
+      if (!t.total) partes.push('Pronto te enviamos el valor.');
+      else {
+        partes.push(`Valor: ${plata(t.total)}${t.pagado ? `, saldo: ${plata(t.saldo)}` : ''}.`);
+        if (!sinReparar) {
+          partes.push(`La cotización es válida por ${cot.validezDias || negocio.validezDias || 8} días.`);
+          pregunta = '¿Autorizas el trabajo? Responde SÍ o NO.';
+        }
+      }
+    } else if (momento === 'aprobado') {
+      partes.push(`Quedó aprobado el trabajo en tu ${ref}${t.total ? ` por ${plata(t.total)}` : ''}. Te avisamos cuando esté listo.`);
+    } else if (momento === 'repuesto') {
+      partes.push(`Estamos esperando un repuesto para tu ${ref}. Apenas llegue seguimos y te avisamos.`);
+    } else if (momento === 'reparacion') {
+      partes.push(`Ya estamos trabajando en tu ${ref}. Te avisamos cuando esté listo.`);
+    } else if (momento === 'listo') {
+      partes.push(sinReparar ? `Puedes recoger tu ${ref}; queda sin reparar.` : `Tu ${ref} ya está listo para recoger.`,
+        t.total ? `Total: ${plata(t.total)}${t.pagado ? `, abonado: ${plata(t.pagado)}` : ''}.` : '', pendiente);
+    } else if (momento === 'entregado') {
+      let garantia = '';
+      if (s.garantiaDias && s.fecha) {
+        const vence = new Date(s.fecha);
+        vence.setDate(vence.getDate() + s.garantiaDias);
+        garantia = `Garantía: ${s.garantiaDias} días, hasta el ${dia(vence, true)}.`;
+      }
+      partes.push(`Entregamos tu ${ref}. ¡Gracias por confiar en nosotros!`, garantia, pendiente);
+    } else {
+      partes.push(`Entregamos tu ${ref} sin reparar.`, pendiente);
+    }
+
+    const nombre = String(cliente).trim().split(/\s+/)[0];
+    return [`Hola${nombre ? ' ' + nombre : ''}, te escribe ${negocio.nombre || 'el taller'}.`, ...partes, adjunto && `Te comparto ${adjunto}.`, pregunta]
+      .filter(Boolean).join(' ');
   }
 
   /* Mes local "AAAA-MM" de una fecha ISO. */
@@ -158,7 +223,7 @@
     return { cambios, nuevos, actualizados };
   }
 
-  const api = { VERSION, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
+  const api = { VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;

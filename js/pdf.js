@@ -143,6 +143,7 @@
       const d = o.diagnostico || {};
       seccion('Diagnóstico');
       bloque([['Solicitud', o.ingreso.falla], ['Hallazgos', d.hallazgos], ['Causa', d.causa], ['Recomendación', d.recomendacion]]);
+      await galeria('diagnostico', 'Fotos del diagnóstico');
       seccion('Detalle de la cotización');
       conceptos(o.items);
       resumen(totalesBase().concat(t.pagado ? [['Abonado', ui.pesos(t.pagado)], ['Saldo', ui.pesos(t.saldo)]] : []));

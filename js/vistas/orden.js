@@ -4,7 +4,7 @@
   const { esc, pesos, fecha, fechaHora, campo, area, selector, casillas } = ui;
 
   const PESTANAS = [['resumen', 'Resumen'], ['diagnostico', 'Diagnóstico'], ['trabajo', 'Trabajo'], ['costos', 'Costos y pagos'], ['evidencias', 'Evidencias'], ['documentos', 'Documentos'], ['entrega', 'Entrega']];
-  const FASES = [['ingreso', 'Cómo se recibió'], ['proceso', 'Durante el trabajo'], ['salida', 'Cómo se entrega']];
+  const FASES = [['ingreso', 'Cómo se recibió'], ['diagnostico', 'Fotos del daño (salen en la cotización)'], ['proceso', 'Durante el trabajo'], ['salida', 'Cómo se entrega']];
 
   vistas.orden = async (raiz, id, pestana) => {
     const o = await datos.orden(id);
@@ -18,9 +18,10 @@
     const recargar = () => window.TSI.app.pintar(true);
     const guardar = async (mensaje) => { await datos.guardarOrden(o); if (mensaje) ui.aviso(mensaje); recargar(); };
 
-    const textoWA = () => `Hola ${cliente.nombre.split(' ')[0]}, te escribe ${negocio.nombre}. Tu ${ui.equipoTexto(o)} (orden ${o.numero}) está en estado: ${logica.estadoInfo(o.estado).nombre}.` +
-      (t.total ? ` Valor: ${pesos(t.total)}${t.pagado ? `, saldo: ${pesos(t.saldo)}` : ''}.` : '');
-    const wa = ui.enlaceWhatsApp(cliente.telefono, textoWA());
+    /* El mensaje cambia según el momento de la orden; se puede retocar en WhatsApp antes de enviarlo. */
+    const mensaje = (opciones) => logica.mensajeCliente(o, Object.assign({ cliente: c ? c.nombre : '', negocio }, opciones));
+    const enlaceCliente = (opciones) => ui.enlaceWhatsApp(cliente.telefono, mensaje(opciones));
+    const wa = enlaceCliente();
 
     raiz.innerHTML = `
       <div class="cabecera"><div><div class="sub"><a href="#/ordenes">Órdenes</a> / ${esc(o.numero)}</div><h1>${esc(ui.equipoTexto(o))}</h1>
@@ -93,14 +94,23 @@
         }));
       },
 
-      diagnostico() {
+      async diagnostico() {
         const d = o.diagnostico || {};
+        let fotos = [];
         cuerpo.innerHTML = `<form class="card"><h2>Diagnóstico técnico</h2><div class="rejilla">
           ${area('Hallazgos y pruebas realizadas *', 'hallazgos', d.hallazgos, 'required rows="4"')}
           ${area('Causa de la falla', 'causa', d.causa)}
           ${area('Solución recomendada', 'recomendacion', d.recomendacion)}</div>
           ${d.fecha ? `<p class="interno" style="margin-top:10px">Último registro: ${fechaHora(d.fecha)}</p>` : ''}
-          <div class="acciones"><button class="btn">Guardar diagnóstico</button></div></form>`;
+          <div class="acciones"><button class="btn">Guardar diagnóstico</button></div></form>
+          <section class="card"><h2>Fotos del daño</h2><p class="sub">Salen en la cotización que le envías al cliente.</p><div id="fotos-dano"></div></section>`;
+        const recargarFotos = async () => { fotos = (await datos.fotosDe(o.id)).filter((x) => x.fase === 'diagnostico'); };
+        await recargarFotos();
+        ui.evidencias(cuerpo.querySelector('#fotos-dano'), {
+          lista: () => fotos,
+          alAgregar: async (blob) => { await datos.guardarFoto({ ordenId: o.id, fase: 'diagnostico', blob }); await recargarFotos(); },
+          alQuitar: async (foto) => { await datos.borrarFoto(foto); await recargarFotos(); }
+        });
         const f = cuerpo.querySelector('form');
         f.onsubmit = async (ev) => {
           ev.preventDefault();
@@ -222,11 +232,14 @@
       documentos() {
         const docs = [
           ['ingreso', 'Ficha de entrada', 'Datos del cliente y del equipo, estado en que llega, fotos y firma.', true],
-          ['cotizacion', 'Cotización', 'Diagnóstico, conceptos, total y validez.', o.items.length > 0],
+          ['cotizacion', 'Cotización', 'Diagnóstico, fotos del daño, conceptos, total y validez.', o.items.length > 0],
           ['salida', 'Ficha de salida', 'Trabajo realizado, pruebas, pagos, garantía, fotos y firma.', !!o.salida]
         ];
+        /* Cada documento lleva el mensaje de su momento. */
+        const momentos = { ingreso: { momento: 'recibido', adjunto: 'la ficha de entrada' }, cotizacion: { momento: 'cotizado', adjunto: 'la cotización' }, salida: { momento: o.estado, adjunto: 'la ficha de salida' } };
+        const escribir = (k) => { const url = enlaceCliente({ momento: momentos[k].momento }); return url ? `<a class="btn sec" href="${esc(url)}" target="_blank" rel="noopener" data-mensaje="${k}">Enviar mensaje</a>` : ''; };
         cuerpo.innerHTML = `<div class="rejilla">${docs.map(([k, n, d, ok]) => `<section class="card"><h2>${n}</h2><p class="sub">${d}</p>
-          ${ok ? `<div class="acciones"><button class="btn" data-doc="${k}" data-a="descargar">Descargar PDF</button><button class="btn sec" data-doc="${k}" data-a="compartir">Compartir</button></div>`
+          ${ok ? `<div class="acciones"><button class="btn" data-doc="${k}" data-a="compartir">Compartir PDF</button>${escribir(k)}<button class="btn sec" data-doc="${k}" data-a="descargar">Descargar</button></div>`
             : `<p class="interno" style="margin-top:12px">${k === 'salida' ? 'Disponible al entregar el equipo.' : 'Primero agrega conceptos en "Costos y pagos".'}</p>`}</section>`).join('')}</div>`;
         al('[data-doc]', async (b) => {
           b.disabled = true;
@@ -235,7 +248,7 @@
             const archivo = new File([blob], nombre, { type: 'application/pdf' });
             if (b.dataset.a === 'compartir' && navigator.canShare && navigator.canShare({ files: [archivo] })) {
               try {
-                await navigator.share({ files: [archivo], title: nombre });
+                await navigator.share({ files: [archivo], title: nombre, text: mensaje(momentos[b.dataset.doc]) });
               } catch (e) {
                 /* En celulares lentos, armar el PDF puede tardar tanto que el sistema ya no deja compartir. */
                 if (e.name !== 'NotAllowedError') throw e;
