@@ -1,0 +1,101 @@
+/* Aspecto futurista: luz, vidrio y degradados vivos (verde azulado → azul eléctrico → violeta).
+   Se carga encima de estilos.css, que conserva la distribución. */
+:root{
+  --bg:#02060b; --bg2:#071520; --card:#0a1b27; --card2:#0f3040;
+  --border:rgba(96,238,228,.22); --border2:rgba(107,251,228,.45);
+  --text:#f3fffd; --muted:#a6ced6;
+  --accent:#23e5c6; --accent2:#6bfbe4; --azul:#4a7dff; --violeta:#8b5cff;
+  --sobre:#01171d; --brillo:rgba(35,229,198,.6);
+  --green:#6dff9d; --yellow:#ffbe2e; --red:#ff4d70; --serie:#23e5c6;
+}
+
+/* ===== Fondo: aurora ===== */
+body{background:
+    radial-gradient(1100px 680px at 104% -12%,rgba(52,92,255,.62),transparent 64%),
+    radial-gradient(900px 560px at 66% -18%,rgba(18,214,180,.52),transparent 62%),
+    radial-gradient(760px 620px at -14% 46%,rgba(12,160,150,.26),transparent 66%),
+    radial-gradient(900px 560px at 76% 118%,rgba(124,76,255,.3),transparent 68%),
+    var(--bg);
+  background-attachment:fixed}
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(rgba(107,251,228,.22) 1px,transparent 1.5px);background-size:26px 26px;-webkit-mask-image:linear-gradient(215deg,#000,transparent 62%);mask-image:linear-gradient(215deg,#000,transparent 62%)}
+body::after{content:'';position:fixed;inset:-15%;z-index:-1;pointer-events:none;background:radial-gradient(38vw 30vh at 74% 26%,rgba(35,229,198,.18),transparent 70%),radial-gradient(34vw 34vh at 30% 76%,rgba(74,125,255,.17),transparent 70%);animation:aurora 18s ease-in-out infinite alternate}
+@keyframes aurora{from{transform:translate3d(-3%,-2%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.12)}}
+@media (prefers-reduced-motion:reduce){body::after{animation:none}}
+
+/* ===== Títulos ===== */
+h1{width:fit-content;max-width:100%;background:linear-gradient(92deg,var(--accent2) 0%,#55d8ff 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 14px rgba(35,229,198,.35))}
+.bloqueo h1{margin-left:auto;margin-right:auto}
+h2{color:#e8fffc;text-shadow:0 0 18px rgba(35,229,198,.4)}
+h2 .chip{text-shadow:none}
+
+/* ===== Paneles de vidrio con borde de luz ===== */
+.card{position:relative;border-color:transparent;background:linear-gradient(150deg,rgba(35,229,198,.18) 0%,rgba(10,32,45,.74) 30%,rgba(7,18,35,.8) 68%,rgba(74,125,255,.23) 100%);box-shadow:0 24px 60px -34px rgba(35,229,198,.75),0 30px 70px -44px rgba(74,125,255,.95),inset 0 1px 0 rgba(255,255,255,.1)}
+.card::before,.kpi::before,.bloqueo .caja::before{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(135deg,var(--k,var(--accent2)) 0%,rgba(107,251,228,.14) 30%,rgba(74,125,255,.16) 70%,#6a8cff 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+
+.kpi{--k:var(--accent2);position:relative;border-color:transparent;background:linear-gradient(155deg,color-mix(in srgb,var(--k) 32%,transparent) 0%,rgba(9,28,41,.78) 54%,rgba(7,16,33,.84) 100%);box-shadow:0 18px 44px -24px color-mix(in srgb,var(--k) 90%,transparent),inset 0 1px 0 rgba(255,255,255,.11)}
+.kpis .kpi:nth-child(5n+2){--k:#6dff9d}
+.kpis .kpi:nth-child(5n+3){--k:#ffbe2e}
+.kpis .kpi:nth-child(5n+4){--k:#5b8cff}
+.kpis .kpi:nth-child(5n+5){--k:#d46bff}
+.kpi::after{content:'';position:absolute;left:16px;right:16px;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--k),transparent);box-shadow:0 0 14px 1px var(--k)}
+.kpi small{color:color-mix(in srgb,var(--k) 40%,#eafffb)}
+.kpi strong{color:#fff;text-shadow:0 0 22px var(--k),0 0 8px color-mix(in srgb,var(--k) 65%,transparent)}
+a.kpi{transition:transform .18s,box-shadow .18s}
+a.kpi:hover{border-color:transparent;transform:translateY(-3px);box-shadow:0 22px 50px -18px var(--k),inset 0 1px 0 rgba(255,255,255,.18)}
+
+/* ===== Botones ===== */
+.btn{background:linear-gradient(105deg,#23e5c6 0%,#8affec 32%,#3ccbff 66%,#6a8cff 100%);background-size:170% 100%;color:var(--sobre);box-shadow:0 0 22px -4px rgba(35,229,198,.85),0 10px 28px -10px rgba(74,125,255,.95),inset 0 1px 0 rgba(255,255,255,.7);transition:background-position .45s ease,filter .15s,transform .05s}
+.btn:hover{background-position:100% 0}
+.btn.sec{background:linear-gradient(135deg,rgba(35,229,198,.24),rgba(74,125,255,.22));color:var(--text);border:1px solid var(--border2);box-shadow:0 0 16px -8px var(--accent2),inset 0 0 16px -10px var(--accent2)}
+.btn.sec:hover{border-color:var(--accent2)}
+.btn.ok{background:linear-gradient(105deg,#2dffb4,#8bff8f 55%,#dcff6b);box-shadow:0 0 22px -4px rgba(109,255,157,.85),inset 0 1px 0 rgba(255,255,255,.65)}
+.btn.peligro{background:linear-gradient(135deg,rgba(255,77,112,.24),rgba(255,77,112,.07));color:#ff97ab;border:1px solid rgba(255,77,112,.7);box-shadow:0 0 18px -8px var(--red)}
+.btn:disabled{box-shadow:none}
+
+/* ===== Estados, como celdas de un mapa de calor ===== */
+.chip{color:#fff;border-color:color-mix(in srgb,var(--c,#6bfbe4) 78%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--c,#6bfbe4) 42%,transparent),color-mix(in srgb,var(--c,#6bfbe4) 14%,rgba(4,14,23,.6)));box-shadow:0 0 16px -4px color-mix(in srgb,var(--c,#6bfbe4) 92%,transparent),inset 0 0 12px -6px var(--c,#6bfbe4)}
+.chip i{box-shadow:0 0 8px 2px var(--c,var(--muted))}
+.chip.alerta{border-color:rgba(255,77,112,.8)}
+
+/* ===== Filas, campos y piezas ===== */
+.fila{background:linear-gradient(115deg,rgba(35,229,198,.14),rgba(6,20,31,.72) 42%,rgba(74,125,255,.13));transition:border-color .15s,box-shadow .15s,transform .15s}
+a.fila:hover{border-color:var(--accent2);background:linear-gradient(115deg,rgba(35,229,198,.26),rgba(8,26,41,.82) 46%,rgba(74,125,255,.26));box-shadow:0 0 24px -8px var(--brillo);transform:translateX(3px)}
+input,select,textarea{background:rgba(3,15,24,.78)}
+select option{background:#071520;color:#f3fffd}
+input:focus,select:focus,textarea:focus{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(107,251,228,.22),0 0 22px -4px var(--brillo)}
+.vacio{background:radial-gradient(ellipse at 50% 0,rgba(35,229,198,.13),transparent 70%)}
+.marcas label:has(input:checked){border-color:var(--accent2);background:linear-gradient(135deg,rgba(35,229,198,.32),rgba(74,125,255,.22));box-shadow:0 0 18px -6px var(--brillo)}
+.pestanas button.activo{color:var(--accent2);text-shadow:0 0 14px var(--brillo);border-bottom-color:var(--accent2);box-shadow:inset 0 -14px 16px -15px var(--accent2)}
+.pasos span.hecho{background:linear-gradient(90deg,var(--accent),var(--azul));box-shadow:0 0 12px var(--brillo)}
+.medidor{background:linear-gradient(90deg,var(--azul),var(--accent2));box-shadow:0 0 12px var(--brillo)}
+.grafica .barra{filter:drop-shadow(0 0 6px rgba(35,229,198,.75))}
+.linea li::before{box-shadow:0 0 0 3px var(--card),0 0 12px 4px color-mix(in srgb,var(--c,var(--accent)) 70%,transparent)}
+
+/* ===== Menú lateral ===== */
+.lateral{background:linear-gradient(180deg,rgba(9,56,62,.72),rgba(4,14,27,.82) 46%,rgba(14,13,46,.84));-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border-right-color:var(--border2);box-shadow:8px 0 40px -22px var(--brillo)}
+.marca img{box-shadow:0 0 24px -3px var(--brillo)}
+.marca b{text-shadow:0 0 16px var(--brillo)}
+.nav a:hover{background:rgba(35,229,198,.14)}
+.nav a.activo{background:linear-gradient(90deg,rgba(35,229,198,.46),rgba(74,125,255,.18));box-shadow:inset 3px 0 0 var(--accent2),0 0 26px -8px var(--brillo)}
+.nav a.activo svg{color:var(--accent2);filter:drop-shadow(0 0 6px var(--accent2))}
+
+/* ===== Ventanas y avisos ===== */
+.modal{background:rgba(1,6,13,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.modal>div{background:linear-gradient(155deg,rgba(13,56,64,.97),rgba(7,18,33,.98) 45%,rgba(18,22,64,.98));border-color:var(--border2);box-shadow:0 0 60px -14px var(--brillo),0 40px 90px -30px rgba(74,125,255,.9)}
+.aviso{background:linear-gradient(135deg,#0f4d50,#162a62);border-color:var(--accent2);box-shadow:0 0 28px -6px var(--brillo)}
+.aviso.error{background:linear-gradient(135deg,#5c1929,#26103a);border-color:var(--red);box-shadow:0 0 28px -6px var(--red)}
+.nota{border-color:rgba(255,190,46,.68);background:linear-gradient(115deg,rgba(255,190,46,.24),rgba(255,77,112,.1));box-shadow:0 0 28px -14px var(--yellow)}
+.llave{box-shadow:0 0 22px -8px var(--brillo)}
+
+/* ===== Pantalla de bloqueo ===== */
+.bloqueo{background:radial-gradient(900px 560px at 104% -8%,rgba(52,92,255,.62),transparent 64%),radial-gradient(760px 520px at 36% -12%,rgba(18,214,180,.55),transparent 62%),radial-gradient(700px 500px at 62% 112%,rgba(124,76,255,.34),transparent 68%),var(--bg)}
+.bloqueo .caja{position:relative;border-color:transparent;background:linear-gradient(150deg,rgba(35,229,198,.2),rgba(8,26,41,.74) 36%,rgba(7,16,35,.82) 70%,rgba(74,125,255,.26));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 0 70px -20px var(--brillo),0 40px 90px -36px rgba(74,125,255,.95),inset 0 1px 0 rgba(255,255,255,.13)}
+.bloqueo img{box-shadow:0 0 40px -2px var(--brillo)}
+
+/* ===== Celular ===== */
+@media (max-width:900px){
+  .barra-movil{background:linear-gradient(180deg,rgba(9,48,56,.92),rgba(4,12,25,.97));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top-color:var(--border2);box-shadow:0 -12px 34px -16px var(--brillo)}
+  .barra-movil a.activo{color:var(--accent2)}
+  .barra-movil a.activo svg{filter:drop-shadow(0 0 6px var(--accent2))}
+  .barra-movil a.central span{background:linear-gradient(135deg,#8affec,#23e5c6 45%,#567dff);box-shadow:0 0 0 5px rgba(35,229,198,.17),0 0 30px var(--brillo)}
+}

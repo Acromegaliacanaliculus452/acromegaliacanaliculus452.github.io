@@ -1,7 +1,7 @@
 /* Documentos PDF: ficha de entrada, cotización y ficha de salida. Se arman en el dispositivo. */
 (function () {
   const { logica, datos, ui } = window.TSI;
-  const NAVY = [13, 20, 33], AZUL = [31, 111, 235], SUAVE = [232, 238, 248], GRIS = [100, 110, 128];
+  const PETROLEO = [5, 30, 44], MENTA = [18, 196, 178], AZUL = [78, 116, 255], SUAVE = [229, 243, 248], GRIS = [90, 108, 122];
   const M = 14;
 
   const aDataUrl = (blob) => new Promise((ok, mal) => {
@@ -25,8 +25,14 @@
     let logo = null;
     try { logo = await aDataUrl(await (await fetch('img/logo-tsi.png')).blob()); } catch (e) { /* sin logo */ }
 
-    doc.setFillColor(...NAVY); doc.rect(0, 0, W, 31, 'F');
-    doc.setFillColor(...AZUL); doc.rect(0, 31, W, 1.4, 'F');
+    const degradado = (alto, desde, a, b, pasos = 90) => {
+      for (let i = 0; i < pasos; i++) {
+        doc.setFillColor(...a.map((v, j) => Math.round(v + (b[j] - v) * i / (pasos - 1))));
+        doc.rect(W * i / pasos, desde, W / pasos + 0.3, alto, 'F');
+      }
+    };
+    degradado(31, 0, [4, 26, 34], [28, 40, 112]);
+    degradado(1.4, 31, MENTA, AZUL);
     if (logo) doc.addImage(logo, 'PNG', M, 5, 21, 21, 'logo', 'FAST');
     doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
     doc.text(limpio(n.nombre), M + 26, 13);
@@ -43,12 +49,12 @@
     const espacio = (alto) => { if (y + alto > H - 18) { doc.addPage(); y = 18; } };
     const seccion = (texto) => {
       espacio(20);
-      doc.setFillColor(...AZUL); doc.rect(M, y, 2.2, 5, 'F');
-      doc.setTextColor(...NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+      doc.setFillColor(...MENTA); doc.rect(M, y, 2.2, 5, 'F');
+      doc.setTextColor(...PETROLEO); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
       doc.text(texto, M + 5, y + 4); y += 8;
     };
     const tabla = (opciones) => {
-      doc.autoTable(Object.assign({ startY: y, margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles: { fontSize: 8.6, cellPadding: 2.2, lineColor: [205, 214, 230], lineWidth: 0.2, textColor: NAVY, overflow: 'linebreak' }, headStyles: { fillColor: NAVY, textColor: 255 } }, opciones));
+      doc.autoTable(Object.assign({ startY: y, margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles: { fontSize: 8.6, cellPadding: 2.2, lineColor: [198, 218, 230], lineWidth: 0.2, textColor: PETROLEO, overflow: 'linebreak' }, headStyles: { fillColor: PETROLEO, textColor: 255 } }, opciones));
       y = doc.lastAutoTable.finalY + 5;
     };
     const etiqueta = { fontStyle: 'bold', fillColor: SUAVE, cellWidth: 30 };
@@ -115,8 +121,8 @@
       espacio(36);
       y += 4;
       if (firmaCliente) doc.addImage(firmaCliente, 'PNG', M, y, 60, 20, undefined, 'FAST');
-      doc.setDrawColor(...NAVY); doc.line(M, y + 21, M + 76, y + 21); doc.line(W - M - 76, y + 21, W - M, y + 21);
-      doc.setFontSize(8); doc.setTextColor(...NAVY); doc.setFont('helvetica', 'normal');
+      doc.setDrawColor(...PETROLEO); doc.line(M, y + 21, M + 76, y + 21); doc.line(W - M - 76, y + 21, W - M, y + 21);
+      doc.setFontSize(8); doc.setTextColor(...PETROLEO); doc.setFont('helvetica', 'normal');
       doc.text(limpio(nombreCliente), M, y + 25); doc.text('Cliente', M, y + 29);
       doc.text(limpio(o.tecnico || n.nombre), W - M - 76, y + 25); doc.text(limpio('Por ' + n.nombre), W - M - 76, y + 29);
       y += 34;

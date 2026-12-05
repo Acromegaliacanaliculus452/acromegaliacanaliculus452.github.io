@@ -1,15 +1,15 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
   const ESTADOS = [
-    { id: 'recibido', nombre: 'Recibido', color: '#60a5fa' },
-    { id: 'diagnostico', nombre: 'En diagnóstico', color: '#a78bfa' },
-    { id: 'cotizado', nombre: 'Esperando aprobación', color: '#fbbf24' },
-    { id: 'aprobado', nombre: 'Aprobado', color: '#2dd4bf' },
-    { id: 'repuesto', nombre: 'Esperando repuesto', color: '#fb923c' },
-    { id: 'reparacion', nombre: 'En reparación', color: '#38bdf8' },
-    { id: 'listo', nombre: 'Listo para entregar', color: '#4ade80' },
-    { id: 'entregado', nombre: 'Entregado', color: '#94a3b8' },
-    { id: 'devuelto', nombre: 'Devuelto sin reparar', color: '#f87171' }
+    { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
+    { id: 'diagnostico', nombre: 'En diagnóstico', color: '#a97aff' },
+    { id: 'cotizado', nombre: 'Esperando aprobación', color: '#ffbe2e' },
+    { id: 'aprobado', nombre: 'Aprobado', color: '#23e5c6' },
+    { id: 'repuesto', nombre: 'Esperando repuesto', color: '#ff8a3d' },
+    { id: 'reparacion', nombre: 'En reparación', color: '#35d6ff' },
+    { id: 'listo', nombre: 'Listo para entregar', color: '#6dff9d' },
+    { id: 'entregado', nombre: 'Entregado', color: '#a9bfd6' },
+    { id: 'devuelto', nombre: 'Devuelto sin reparar', color: '#ff4d70' }
   ];
   const CERRADOS = ['entregado', 'devuelto'];
 
