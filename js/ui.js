@@ -101,10 +101,11 @@
 
   const campo = (etiqueta, nombre, valor = '', extra = '', clase = '') =>
     `<div class="${clase}"><label for="f-${nombre}">${etiqueta}</label><input id="f-${nombre}" name="${nombre}" value="${esc(valor)}" ${extra}></div>`;
-  /* Campos de clave. En el PC van como texto tapado con puntos: así el navegador no los rellena ni
-     ofrece guardarlos. En pantallas táctiles siguen como contraseña, para que el teclado del celular
-     no aprenda la clave. El tapado va en el propio campo: nunca puede quedar a la vista por una hoja
-     de estilos vieja. */
+  /* Campos de clave (todos menos la casilla de entrada, que sí se deja guardar: ver seguridad.js).
+     En el PC van como texto tapado con puntos: así el navegador no los rellena ni ofrece guardarlos.
+     En pantallas táctiles siguen como contraseña, para que el teclado del celular no aprenda la
+     clave. El tapado va en el propio campo: nunca puede quedar a la vista por una hoja de estilos
+     vieja. */
   const sinGestor = !!(window.CSS && CSS.supports('-webkit-text-security', 'disc')) && matchMedia('(pointer: fine)').matches;
   const tipoClave = (sinGestor
     ? 'type="text" style="-webkit-text-security:disc" autocapitalize="none" autocorrect="off" spellcheck="false"'

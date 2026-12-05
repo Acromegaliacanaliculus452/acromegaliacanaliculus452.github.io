@@ -36,6 +36,7 @@
         ui.descargar(nuevo.respaldo, `TSI-TechControl-antes-de-cifrar-${ui.hoy()}.tsitc`);
         mostrarLlave(nuevo.recuperacion, 'Activar protección', async () => {
           await seguridad.activar(nuevo);
+          seguridad.recordarClave(v.clave);
           await nube.cargar();
           ui.aviso('Listo: los datos quedaron cifrados.');
           repintar();

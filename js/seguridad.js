@@ -7,6 +7,17 @@
 
   const guardarLlavero = (l) => { llavero = l; return db.guardar('ajustes', l, true); };
 
+  /* La casilla de entrada es la única que el navegador puede guardar y rellenar (pedido de Walter).
+     Lleva un usuario fijo para que quede como una sola entrada. Los demás campos de clave siguen con
+     ui.tipoClave: así la clave de un respaldo no reemplaza la de entrada. */
+  const USUARIO = 'TSI TechControl';
+  const campoUsuario = `<input type="text" name="username" autocomplete="username" value="${USUARIO}" style="display:none" readonly>`;
+  /* Se llama solo con una clave ya comprobada. */
+  async function recordarClave(clave) {
+    if (!window.PasswordCredential) return; // otros navegadores lo ofrecen solos al ver el formulario
+    try { await navigator.credentials.store(new window.PasswordCredential({ id: USUARIO, name: USUARIO, password: clave })); } catch (e) { console.warn(e); }
+  }
+
   async function abrirCon(bytes) {
     db.usarLlave(await cifrado.importar(bytes));
     await db.enTurno(db.sellarPendientes); // termina de cifrar si algo quedó a medias
@@ -76,7 +87,7 @@
       const marco = (cuerpo) => { d.innerHTML = `<div class="caja"><img src="img/icon-192.png" alt=""><h1>TSI TechControl</h1>${cuerpo}<p class="mensaje" role="status"></p></div>`; };
 
       const normal = () => {
-        marco(`<form novalidate><label for="b-clave">Clave maestra</label><input id="b-clave" ${ui.tipoClave}>
+        marco(`<form novalidate>${campoUsuario}<label for="b-clave">Clave maestra</label><input id="b-clave" name="password" type="password" autocomplete="current-password">
           <button class="btn">Desbloquear</button></form>
           ${llavero.huella ? '<button type="button" class="btn sec" data-huella>Usar huella</button>' : ''}
           <button type="button" class="enlace" data-olvide>Olvidé mi clave</button>`);
@@ -84,7 +95,7 @@
         form.onsubmit = (ev) => {
           ev.preventDefault();
           const clave = d.querySelector('#b-clave').value;
-          if (clave) intentar(form.querySelector('button'), async () => entrar(await cifrado.abrirConClave(llavero, clave)));
+          if (clave) intentar(form.querySelector('button'), async () => { await entrar(await cifrado.abrirConClave(llavero, clave)); recordarClave(clave); });
         };
         const h = d.querySelector('[data-huella]');
         if (h) h.onclick = () => intentar(h, async () => entrar(await bytesConHuella()));
@@ -105,6 +116,7 @@
             const bytes = await cifrado.abrirConRecuperacion(llavero, d.querySelector('#r-llave').value);
             await guardarLlavero(Object.assign({}, llavero, { clave: await cifrado.envolver(bytes, nueva) }));
             await entrar(bytes);
+            recordarClave(nueva);
             await window.TSI.nube.cargar();
             await window.TSI.nube.cambiarClave(nueva);
             ui.aviso('Clave maestra actualizada');
@@ -157,6 +169,7 @@
     const bytes = await cifrado.abrirConClave(llavero, actual);
     await guardarLlavero(Object.assign({}, llavero, { clave: await cifrado.envolver(bytes, nueva) }));
     await window.TSI.nube.cambiarClave(nueva);
+    recordarClave(nueva);
   }
   /* Devuelve la llave nueva y una función que la deja en firme (cuando el usuario ya la guardó). */
   async function nuevaRecuperacion(clave) {
@@ -173,7 +186,7 @@
   }
 
   window.TSI.seguridad = {
-    iniciar, bloquear, validarNueva, prepararActivacion, activar, cambiarClave, nuevaRecuperacion, guardarMinutos,
+    iniciar, bloquear, validarNueva, prepararActivacion, activar, cambiarClave, nuevaRecuperacion, guardarMinutos, recordarClave,
     huellaDisponible, activarHuella, quitarHuella,
     activa: () => !!llavero,
     tieneHuella: () => !!(llavero && llavero.huella),
