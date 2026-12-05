@@ -1,0 +1,312 @@
+/* Expediente de una orden: seguimiento, diagnóstico, trabajo, costos, evidencias, documentos y entrega. */
+(function () {
+  const { logica, datos, ui, vistas } = window.TSI;
+  const { esc, pesos, fecha, fechaHora, campo, area, selector, casillas } = ui;
+
+  const PESTANAS = [['resumen', 'Resumen'], ['diagnostico', 'Diagnóstico'], ['trabajo', 'Trabajo'], ['costos', 'Costos y pagos'], ['evidencias', 'Evidencias'], ['documentos', 'Documentos'], ['entrega', 'Entrega']];
+  const FASES = [['ingreso', 'Cómo se recibió'], ['proceso', 'Durante el trabajo'], ['salida', 'Cómo se entrega']];
+
+  vistas.orden = async (raiz, id, pestana) => {
+    const o = await datos.orden(id);
+    if (!o || o.borrado) { raiz.innerHTML = '<div class="vacio">Esta orden no existe.<br><a class="btn" href="#/ordenes">Volver</a></div>'; return; }
+    const [c, negocio] = await Promise.all([datos.cliente(o.clienteId), datos.negocio()]);
+    const cliente = c || { nombre: 'Sin cliente' };
+    const actual = PESTANAS.some((p) => p[0] === pestana) ? pestana : 'resumen';
+    const cerrada = !logica.estaAbierta(o);
+    const iva = negocio.ivaPorcentaje;
+    const t = logica.totales(o, iva);
+    const recargar = () => window.TSI.app.pintar(true);
+    const guardar = async (mensaje) => { await datos.guardarOrden(o); if (mensaje) ui.aviso(mensaje); recargar(); };
+
+    const textoWA = () => `Hola ${cliente.nombre.split(' ')[0]}, te escribe ${negocio.nombre}. Tu ${ui.equipoTexto(o)} (orden ${o.numero}) está en estado: ${logica.estadoInfo(o.estado).nombre}.` +
+      (t.total ? ` Valor: ${pesos(t.total)}${t.pagado ? `, saldo: ${pesos(t.saldo)}` : ''}.` : '');
+    const wa = ui.enlaceWhatsApp(cliente.telefono, textoWA());
+
+    raiz.innerHTML = `
+      <div class="cabecera"><div><div class="sub"><a href="#/ordenes">Órdenes</a> / ${esc(o.numero)}</div><h1>${esc(ui.equipoTexto(o))}</h1>
+        <div class="sub">${esc(cliente.nombre)}${cliente.telefono ? ' · ' + esc(cliente.telefono) : ''}</div></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${ui.chip(o.estado)}${wa ? `<a class="btn sec mini" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div></div>
+      <nav class="pestanas">${PESTANAS.map(([v, n]) => `<button data-p="${v}" class="${v === actual ? 'activo' : ''}">${n}</button>`).join('')}</nav>
+      <div id="cuerpo"></div>`;
+    raiz.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => location.replace(`#/orden/${o.id}/${b.dataset.p}`); });
+    const activo = raiz.querySelector('.pestanas .activo');
+    activo.parentNode.scrollLeft = activo.offsetLeft - 40;
+    const cuerpo = raiz.querySelector('#cuerpo');
+    const al = (sel, fn) => cuerpo.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
+
+    const paneles = {
+      resumen() {
+        const abiertos = logica.ESTADOS.filter((e) => !logica.CERRADOS.includes(e.id));
+        cuerpo.innerHTML = `<div class="dos"><div>
+          <section class="card"><h2>Ficha del equipo <button class="btn sec mini" id="editar">Editar</button></h2><dl class="datos">
+            <dt>Serie</dt><dd>${esc(o.equipo.serie || '—')}</dd><dt>Color</dt><dd>${esc(o.equipo.color || '—')}</dd>
+            <dt>Clave</dt><dd>${o.equipo.clave ? '<button class="btn sec mini" id="verclave">Mostrar</button>' : '—'}</dd>
+            <dt>Falla / solicitud</dt><dd>${esc(o.ingreso.falla)}</dd><dt>Ingreso</dt><dd>${fechaHora(o.ingreso.fecha)}</dd>
+            <dt>Entrega estimada</dt><dd>${fecha(o.ingreso.fechaPromesa)}</dd><dt>Técnico</dt><dd>${esc(o.tecnico || '—')}</dd>
+            <dt>Enciende</dt><dd>${esc(o.ingreso.enciende)}</dd><dt>Estado físico</dt><dd>${esc(o.ingreso.estadoFisico.join(', ') || 'Sin novedades marcadas')}</dd>
+            <dt>Accesorios</dt><dd>${esc(o.ingreso.accesorios.join(', ') || 'Ninguno')}</dd><dt>Información</dt><dd>${esc(o.ingreso.respaldoInfo || '—')}</dd>
+            <dt>Observaciones</dt><dd>${esc(o.ingreso.observaciones || '—')}</dd></dl></section>
+          </div><div>
+          <section class="card"><h2>Avanzar el trabajo</h2>
+            ${cerrada ? `<p class="sub">Orden cerrada el ${fechaHora(o.salida && o.salida.fecha)}</p><div class="acciones"><button class="btn sec mini" id="reabrir">Reabrir (garantía o corrección)</button></div>`
+              : `<form id="estado">${selector('Nuevo estado', 'estado', abiertos.map((e) => [e.id, e.nombre]), o.estado)}<div style="margin-top:12px">${campo('Nota (opcional)', 'nota')}</div>
+                 <div class="acciones"><button class="btn">Actualizar</button><a class="btn ok" href="#/orden/${esc(o.id)}/entrega">Entregar equipo</a></div></form>`}</section>
+          <section class="card"><h2>Seguimiento</h2><ul class="linea">${[...o.historial].reverse().map((h) => `<li style="--c:${logica.estadoInfo(h.estado).color}"><b>${esc(logica.estadoInfo(h.estado).nombre)}</b><div class="sub">${fechaHora(h.fecha)}</div><p>${esc(h.nota)}</p></li>`).join('')}</ul></section>
+          <button class="btn peligro mini" id="borrar">Eliminar orden</button></div></div>`;
+
+        al('#verclave', (b) => { b.replaceWith(document.createTextNode(o.equipo.clave)); });
+        const f = cuerpo.querySelector('#estado');
+        if (f) f.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const v = ui.leer(f);
+          if (v.estado === o.estado && !v.nota) return ui.aviso('Cambia el estado o escribe una nota.', true);
+          datos.cambiarEstado(o, v.estado, v.nota);
+          await guardar('Seguimiento actualizado');
+        };
+        al('#reabrir', () => ui.ventana({
+          titulo: 'Reabrir orden', cuerpo: campo('Motivo *', 'motivo', '', 'required'), boton: 'Reabrir',
+          alGuardar: async (v) => {
+            o.salidasAnteriores = [...(o.salidasAnteriores || []), o.salida];
+            o.salida = null;
+            datos.cambiarEstado(o, 'recibido', 'Reabierta: ' + v.motivo);
+            await guardar('Orden reabierta');
+          }
+        }));
+        al('#borrar', async () => {
+          if (t.pagado > 0) return ui.aviso('Tiene pagos registrados. Anúlalos antes de eliminar la orden.', true);
+          if (!(await ui.confirmar('Eliminar orden', `Se eliminará ${o.numero} con sus evidencias. No se puede deshacer.`, 'Eliminar'))) return;
+          await datos.borrarOrden(o);
+          location.replace('#/ordenes');
+        });
+        al('#editar', () => ui.ventana({
+          titulo: 'Editar datos del equipo',
+          cuerpo: `<div class="rejilla">${selector('Tipo', 'tipo', datos.TIPOS, o.equipo.tipo)}${campo('Marca *', 'marca', o.equipo.marca, 'required')}${campo('Modelo', 'modelo', o.equipo.modelo)}
+            ${campo('Serie', 'serie', o.equipo.serie)}${campo('Color', 'color', o.equipo.color)}${campo('Clave o PIN', 'clave', o.equipo.clave)}
+            ${campo('Entrega estimada', 'fechaPromesa', o.ingreso.fechaPromesa, 'type="date"')}${campo('Técnico', 'tecnico', o.tecnico)}
+            ${area('Falla / solicitud *', 'falla', o.ingreso.falla, 'required')}${area('Observaciones de ingreso', 'observaciones', o.ingreso.observaciones)}</div>`,
+          alGuardar: async (v) => {
+            for (const k of ['tipo', 'marca', 'modelo', 'serie', 'color', 'clave']) o.equipo[k] = v[k];
+            for (const k of ['fechaPromesa', 'falla', 'observaciones']) o.ingreso[k] = v[k];
+            o.tecnico = v.tecnico;
+            await guardar('Datos actualizados');
+          }
+        }));
+      },
+
+      diagnostico() {
+        const d = o.diagnostico || {};
+        cuerpo.innerHTML = `<form class="card"><h2>Diagnóstico técnico</h2><div class="rejilla">
+          ${area('Hallazgos y pruebas realizadas *', 'hallazgos', d.hallazgos, 'required rows="4"')}
+          ${area('Causa de la falla', 'causa', d.causa)}
+          ${area('Solución recomendada', 'recomendacion', d.recomendacion)}</div>
+          ${d.fecha ? `<p class="interno" style="margin-top:10px">Último registro: ${fechaHora(d.fecha)}</p>` : ''}
+          <div class="acciones"><button class="btn">Guardar diagnóstico</button></div></form>`;
+        const f = cuerpo.querySelector('form');
+        f.onsubmit = async (ev) => {
+          ev.preventDefault();
+          if (!ui.valido(f)) return;
+          o.diagnostico = Object.assign(ui.leer(f), { fecha: datos.ahora() });
+          if (o.estado === 'recibido') datos.cambiarEstado(o, 'diagnostico', 'Diagnóstico registrado');
+          await guardar('Diagnóstico guardado');
+        };
+      },
+
+      trabajo() {
+        cuerpo.innerHTML = `<form class="card"><h2>Bitácora de trabajo</h2>${area('¿Qué se hizo?', 'texto', '', 'required placeholder="Ej: limpieza interna, cambio de pasta térmica, instalación de batería nueva…"')}
+          <div class="acciones"><button class="btn">Agregar a la bitácora</button></div></form>
+          <section class="card"><ul class="linea">${[...o.bitacora].reverse().map((b) => `<li><div class="sub">${fechaHora(b.fecha)} · ${esc(b.tecnico || '')} <button class="btn peligro mini" data-q="${esc(b.id)}">Quitar</button></div><p>${esc(b.texto)}</p></li>`).join('') || '<li><p class="sub">Aún no hay anotaciones.</p></li>'}</ul></section>`;
+        const f = cuerpo.querySelector('form');
+        f.onsubmit = async (ev) => {
+          ev.preventDefault();
+          if (!ui.valido(f)) return;
+          o.bitacora.push({ id: datos.id(), fecha: datos.ahora(), tecnico: o.tecnico, texto: ui.leer(f).texto });
+          await guardar('Anotado');
+        };
+        al('[data-q]', async (b) => {
+          if (!(await ui.confirmar('Quitar anotación', 'Se eliminará de la bitácora.', 'Quitar'))) return;
+          datos.quitar(o, 'bitacora', b.dataset.q);
+          await guardar();
+        });
+      },
+
+      costos() {
+        const cot = o.cotizacion;
+        const editarItem = (item) => {
+          const i = item || { tipo: 'mano', cantidad: 1, descripcion: '', costo: 0, precio: 0 };
+          ui.ventana({
+            titulo: item ? 'Editar concepto' : 'Agregar concepto',
+            cuerpo: `<div class="rejilla">${selector('Tipo', 'tipo', Object.entries(datos.TIPOS_ITEM), i.tipo)}${campo('Cantidad *', 'cantidad', i.cantidad, 'type="number" min="0.5" step="0.5" required')}
+              ${campo('Descripción *', 'descripcion', i.descripcion, 'required placeholder="Ej: Batería Lenovo L19C3PF0"', 'ancho')}
+              ${campo('Precio al cliente (unidad) *', 'precio', i.precio || '', 'type="number" min="0" step="1" required inputmode="numeric"')}
+              ${campo('Mi costo (unidad)', 'costo', i.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}</div>
+              <p class="interno" style="margin-top:10px">"Mi costo" es privado: sirve para calcular tu utilidad y nunca sale en los documentos.</p>`,
+            alGuardar: async (v) => {
+              if (item) Object.assign(item, v); else o.items.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, v));
+              await guardar('Concepto guardado');
+            }
+          });
+        };
+        cuerpo.innerHTML = `
+          <section class="card"><h2>Repuestos y mano de obra ${cerrada ? '' : '<button class="btn mini" id="agregar">+ Agregar</button>'}</h2>
+            ${o.items.length ? `<div class="desliza"><table class="tabla"><thead><tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Total</th><th></th></tr></thead><tbody>
+              ${o.items.map((i) => `<tr><td>${esc(i.descripcion)}<div class="interno">${esc(datos.TIPOS_ITEM[i.tipo] || '')} · costo ${pesos(i.costo)}</div></td><td class="n">${i.cantidad}</td><td class="n">${pesos(i.precio)}</td><td class="n">${pesos(i.precio * i.cantidad)}</td>
+              <td class="n">${cerrada ? '' : `<button class="btn sec mini" data-e="${esc(i.id)}">Editar</button> <button class="btn peligro mini" data-x="${esc(i.id)}" aria-label="Quitar">✕</button>`}</td></tr>`).join('')}</tbody></table></div>`
+              : '<div class="vacio">Agrega la mano de obra y los repuestos para cotizar.</div>'}
+            ${o.estado === 'devuelto' ? '<p class="interno">Equipo devuelto sin reparar: solo se cobran los conceptos de tipo Diagnóstico.</p>' : ''}
+            <div class="totales"><div><span>Subtotal</span><span>${pesos(t.subtotal)}</span></div>
+              ${t.descuento ? `<div><span>Descuento</span><span>-${pesos(t.descuento)}</span></div>` : ''}
+              ${cot.aplicaIva ? `<div><span>IVA ${iva}%</span><span>${pesos(t.iva)}</span></div>` : ''}
+              <div class="gran"><span>Total</span><span>${pesos(t.total)}</span></div>
+              <div><span>Pagado</span><span>${pesos(t.pagado)}</span></div><div><b>Saldo</b><b>${pesos(t.saldo)}</b></div>
+              <div class="interno"><span>Utilidad estimada (privado)</span><span>${pesos(t.utilidad)}</span></div></div></section>
+          <div class="dos">
+          <section class="card"><h2>Cotización <span class="chip">${esc({ borrador: 'Borrador', enviada: 'Enviada', aprobada: 'Aprobada', rechazada: 'Rechazada' }[cot.estado])}</span></h2>
+            <form id="cot"><div class="rejilla">${campo('Descuento ($)', 'descuento', cot.descuento || '', 'type="number" min="0" step="1" inputmode="numeric"')}
+              ${campo('Validez (días)', 'validezDias', cot.validezDias || negocio.validezDias, 'type="number" min="1" step="1"')}
+              <div class="ancho"><label class="check"><input type="checkbox" name="aplicaIva" ${cot.aplicaIva ? 'checked' : ''}> Cobrar IVA (${iva}%) sobre estos precios</label></div>
+              ${area('Nota para el cliente', 'nota', cot.nota)}</div>
+              ${cerrada ? '' : `<div class="acciones"><button class="btn sec">Guardar</button><button type="button" class="btn" data-cot="enviada">Marcar enviada</button><button type="button" class="btn ok" data-cot="aprobada">Aprobada</button><button type="button" class="btn peligro" data-cot="rechazada">Rechazada</button></div>`}</form></section>
+          <section class="card"><h2>Pagos <button class="btn mini" id="pagar">+ Registrar pago</button></h2>
+            <div class="lista">${o.pagos.map((p) => `<div class="fila"><div><b class="${p.anulado ? 'anulado' : ''}">${pesos(p.monto)}</b> · ${esc(p.metodo)}<div class="sub">${fechaHora(p.fecha)} ${esc(p.anulado ? '· ANULADO: ' + (p.motivoAnulacion || '') : p.nota || '')}</div></div>
+              ${p.anulado ? '' : `<button class="btn peligro mini" data-anular="${esc(p.id)}">Anular</button>`}</div>`).join('') || '<div class="vacio">Sin pagos registrados.</div>'}</div></section></div>`;
+
+        al('#agregar', () => editarItem());
+        al('[data-e]', (b) => editarItem(o.items.find((i) => i.id === b.dataset.e)));
+        al('[data-x]', async (b) => {
+          if (!(await ui.confirmar('Quitar concepto', 'Se eliminará de esta orden.', 'Quitar'))) return;
+          datos.quitar(o, 'items', b.dataset.x);
+          await guardar();
+        });
+        const fc = cuerpo.querySelector('#cot');
+        const guardarCot = async (estado) => {
+          if (!ui.valido(fc)) return;
+          Object.assign(o.cotizacion, ui.leer(fc));
+          let mensaje = 'Cotización guardada';
+          if (estado) {
+            if (!o.items.length) return ui.aviso('Agrega conceptos antes de cotizar.', true);
+            o.cotizacion.estado = estado;
+            o.cotizacion.fechaRespuesta = datos.ahora();
+            if (estado === 'enviada') { o.cotizacion.fechaEnvio = datos.ahora(); datos.cambiarEstado(o, 'cotizado', 'Cotización enviada al cliente'); }
+            if (estado === 'aprobada') datos.cambiarEstado(o, 'aprobado', `Cliente aprobó ${pesos(logica.totales(o, iva).total)}`);
+            if (estado === 'rechazada') datos.cambiarEstado(o, 'listo', 'Cliente rechazó la cotización. Equipo para devolver');
+            mensaje = 'Cotización ' + estado;
+          }
+          await guardar(mensaje);
+        };
+        fc.onsubmit = (ev) => { ev.preventDefault(); guardarCot(); };
+        al('[data-cot]', (b) => guardarCot(b.dataset.cot));
+        al('#pagar', () => ui.ventana({
+          titulo: 'Registrar pago',
+          cuerpo: `<div class="rejilla">${campo('Valor ($) *', 'monto', t.saldo > 0 ? t.saldo : '', 'type="number" min="1" step="1" required inputmode="numeric"')}${selector('Medio', 'metodo', datos.METODOS, 'Efectivo')}${campo('Nota', 'nota', '', '', 'ancho')}</div>`,
+          alGuardar: async (v) => { o.pagos.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, v)); await guardar('Pago registrado'); }
+        }));
+        al('[data-anular]', (b) => ui.ventana({
+          titulo: 'Anular pago', cuerpo: campo('Motivo *', 'motivo', '', 'required'), boton: 'Anular', peligro: true,
+          alGuardar: async (v) => { Object.assign(o.pagos.find((p) => p.id === b.dataset.anular), { anulado: datos.ahora(), motivoAnulacion: v.motivo }); await guardar('Pago anulado'); }
+        }));
+      },
+
+      async evidencias() {
+        let fotos = await datos.fotosDe(o.id);
+        cuerpo.innerHTML = FASES.map(([f, n]) => `<section class="card"><h2>${n}</h2><div data-fase="${f}"></div></section>`).join('');
+        cuerpo.querySelectorAll('[data-fase]').forEach((div) => {
+          const fase = div.dataset.fase;
+          ui.evidencias(div, {
+            lista: () => fotos.filter((x) => x.fase === fase),
+            alAgregar: async (blob) => { await datos.guardarFoto({ ordenId: o.id, fase, blob }); fotos = await datos.fotosDe(o.id); },
+            alQuitar: async (foto) => { await datos.borrarFoto(foto); fotos = await datos.fotosDe(o.id); }
+          });
+        });
+      },
+
+      documentos() {
+        const docs = [
+          ['ingreso', 'Ficha de entrada', 'Datos del cliente y del equipo, estado en que llega, fotos y firma.', true],
+          ['cotizacion', 'Cotización', 'Diagnóstico, conceptos, total y validez.', o.items.length > 0],
+          ['salida', 'Ficha de salida', 'Trabajo realizado, pruebas, pagos, garantía, fotos y firma.', !!o.salida]
+        ];
+        cuerpo.innerHTML = `<div class="rejilla">${docs.map(([k, n, d, ok]) => `<section class="card"><h2>${n}</h2><p class="sub">${d}</p>
+          ${ok ? `<div class="acciones"><button class="btn" data-doc="${k}" data-a="descargar">Descargar PDF</button><button class="btn sec" data-doc="${k}" data-a="compartir">Compartir</button></div>`
+            : `<p class="interno" style="margin-top:12px">${k === 'salida' ? 'Disponible al entregar el equipo.' : 'Primero agrega conceptos en "Costos y pagos".'}</p>`}</section>`).join('')}</div>`;
+        al('[data-doc]', async (b) => {
+          b.disabled = true;
+          try {
+            const { blob, nombre } = await window.TSI.pdf.generar(b.dataset.doc, o, cliente, negocio, await datos.fotosDe(o.id));
+            const archivo = new File([blob], nombre, { type: 'application/pdf' });
+            if (b.dataset.a === 'compartir' && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+              try {
+                await navigator.share({ files: [archivo], title: nombre });
+              } catch (e) {
+                /* En celulares lentos, armar el PDF puede tardar tanto que el sistema ya no deja compartir. */
+                if (e.name !== 'NotAllowedError') throw e;
+                ui.descargar(blob, nombre);
+                ui.aviso('No se pudo abrir "Compartir": PDF descargado.');
+              }
+            } else {
+              ui.descargar(blob, nombre);
+              ui.aviso(b.dataset.a === 'compartir' ? 'Este equipo no permite compartir directo: PDF descargado.' : 'PDF descargado');
+            }
+          } catch (e) {
+            if (e.name !== 'AbortError') { console.error(e); ui.aviso('No se pudo generar el PDF: ' + e.message, true); }
+          }
+          b.disabled = false;
+        });
+      },
+
+      async entrega() {
+        if (cerrada) {
+          const s = o.salida;
+          cuerpo.innerHTML = `<section class="card"><h2>Equipo ${o.estado === 'entregado' ? 'entregado' : 'devuelto sin reparar'}</h2><dl class="datos">
+            <dt>Fecha</dt><dd>${fechaHora(s.fecha)}</dd><dt>Recibe</dt><dd>${esc(s.recibe)}</dd><dt>Trabajo realizado</dt><dd>${esc(s.trabajo)}</dd>
+            <dt>Pruebas OK</dt><dd>${esc(s.pruebas.join(', ') || '—')}</dd><dt>Garantía</dt><dd>${s.garantiaDias ? s.garantiaDias + ' días' : 'Sin garantía'}</dd><dt>Saldo</dt><dd>${pesos(t.saldo)}</dd></dl>
+            ${s.firma ? `<p style="margin:14px 0 6px" class="sub">Firma</p><img class="firma-img" src="${esc(s.firma)}" alt="Firma de quien recibe">` : ''}
+            <div class="acciones"><a class="btn" href="#/orden/${esc(o.id)}/documentos">Ir a la ficha de salida</a></div></section>`;
+          return;
+        }
+        let fotos = (await datos.fotosDe(o.id)).filter((f) => f.fase === 'salida');
+        const trabajoSugerido = o.bitacora.map((b) => '• ' + b.texto).join('\n');
+        cuerpo.innerHTML = `<form class="card" novalidate><h2>Salida del equipo</h2><div class="rejilla">
+          ${selector('Resultado', 'resultado', [['entregado', 'Reparado / servicio terminado'], ['devuelto', 'Devuelto sin reparar']], o.cotizacion.estado === 'rechazada' ? 'devuelto' : 'entregado')}
+          ${campo('Garantía (días)', 'garantiaDias', negocio.garantiaDias, 'type="number" min="0" step="1"')}
+          ${area('Trabajo realizado *', 'trabajo', trabajoSugerido, 'required rows="5"')}
+          <div class="ancho"><label>Pruebas verificadas con el cliente</label>${casillas('pruebas', datos.PRUEBAS)}</div>
+          ${area('Observaciones y recomendaciones', 'observaciones')}
+          <div class="ancho"><label>Evidencias de cómo se entrega</label><div id="ev"></div></div>
+          ${campo('Nombre de quien recibe *', 'recibe', cliente.nombre, 'required')}
+          ${campo('Cédula de quien recibe', 'recibeDoc', cliente.documento)}
+          ${campo(`Pago al entregar ($) — saldo ${pesos(t.saldo)}`, 'pago', t.saldo > 0 ? t.saldo : '', 'type="number" min="0" step="1" inputmode="numeric"')}
+          ${selector('Medio de pago', 'metodo', datos.METODOS, 'Efectivo')}
+          <div class="ancho">${ui.htmlFirma('firma-salida', 'Firma de quien recibe')}</div></div>
+          <div class="acciones"><button class="btn ok">Confirmar entrega</button></div></form>`;
+        const f = cuerpo.querySelector('form');
+        ui.evidencias(cuerpo.querySelector('#ev'), {
+          lista: () => fotos,
+          alAgregar: async (blob) => { fotos.push(await datos.guardarFoto({ ordenId: o.id, fase: 'salida', blob })); },
+          alQuitar: async (foto, n) => { await datos.borrarFoto(foto); fotos.splice(n, 1); }
+        });
+        const firma = ui.activarFirma(cuerpo, 'firma-salida');
+        const selResultado = f.elements.resultado;
+        const ajustarPago = () => { const s = logica.totales(Object.assign({}, o, { estado: selResultado.value }), iva).saldo; f.elements.pago.value = s > 0 ? s : ''; f.elements.pago.closest('div').querySelector('label').textContent = `Pago al entregar ($) — saldo ${pesos(s)}`; };
+        selResultado.onchange = ajustarPago;
+        ajustarPago();
+        f.onsubmit = async (ev) => {
+          ev.preventDefault();
+          if (!ui.valido(f)) return;
+          const v = ui.leer(f);
+          const saldo = logica.totales(Object.assign({}, o, { estado: v.resultado }), iva).saldo - v.pago;
+          const detalle = saldo > 0 ? `Quedará un saldo pendiente de ${pesos(saldo)}.` : saldo < 0 ? `Hay ${pesos(-saldo)} a favor del cliente.` : 'La cuenta queda saldada.';
+          if (!(await ui.confirmar('Confirmar salida', `${detalle} ${firma.valor() ? '' : 'No hay firma de quien recibe.'}`, 'Confirmar'))) return;
+          const t2 = datos.ahora();
+          if (v.pago > 0) o.pagos.push({ id: datos.id(), fecha: t2, monto: v.pago, metodo: v.metodo, nota: 'Pago a la entrega' });
+          o.salida = { fecha: t2, trabajo: v.trabajo, pruebas: v.pruebas || [], observaciones: v.observaciones, garantiaDias: v.resultado === 'devuelto' ? 0 : v.garantiaDias, recibe: v.recibe, recibeDoc: v.recibeDoc, firma: firma.valor() };
+          o.equipo.clave = '';
+          datos.cambiarEstado(o, v.resultado, 'Recibe: ' + v.recibe);
+          await datos.guardarOrden(o);
+          ui.aviso('Salida registrada');
+          location.replace(`#/orden/${o.id}/documentos`);
+        };
+      }
+    };
+    await paneles[actual]();
+  };
+})();

@@ -1,0 +1,181 @@
+/* Documentos PDF: ficha de entrada, cotización y ficha de salida. Se arman en el dispositivo. */
+(function () {
+  const { logica, datos, ui } = window.TSI;
+  const NAVY = [13, 20, 33], AZUL = [31, 111, 235], SUAVE = [232, 238, 248], GRIS = [100, 110, 128];
+  const M = 14;
+
+  const aDataUrl = (blob) => new Promise((ok, mal) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => mal(r.error);
+    r.readAsDataURL(blob);
+  });
+
+  /* Las fuentes estándar de PDF no tienen emojis ni símbolos fuera de Latin-1. */
+  const limpio = (v) => String(v == null || v === '' ? '—' : v).replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–]/g, '-').replace(/•/g, '-').replace(/[^\x09\x0A\x20-\xFF—]/g, '');
+
+  async function generar(tipo, o, cliente, n, fotos) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'letter' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    const titulos = { ingreso: 'FICHA DE ENTRADA', cotizacion: 'COTIZACIÓN', salida: o.estado === 'devuelto' ? 'FICHA DE DEVOLUCIÓN' : 'FICHA DE SALIDA' };
+    const t = logica.totales(o, n.ivaPorcentaje);
+    let y = 0;
+
+    let logo = null;
+    try { logo = await aDataUrl(await (await fetch('img/logo-tsi.png')).blob()); } catch (e) { /* sin logo */ }
+
+    doc.setFillColor(...NAVY); doc.rect(0, 0, W, 31, 'F');
+    doc.setFillColor(...AZUL); doc.rect(0, 31, W, 1.4, 'F');
+    if (logo) doc.addImage(logo, 'PNG', M, 5, 21, 21, 'logo', 'FAST');
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+    doc.text(limpio(n.nombre), M + 26, 13);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8);
+    doc.text(doc.splitTextToSize(limpio(n.lema), 90).slice(0, 2), M + 26, 18);
+    doc.text(limpio([n.nit && 'NIT/CC ' + n.nit, n.telefono, n.correo].filter(Boolean).join('  |  ')), M + 26, 26.5);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(titulos[tipo], W - M, 13, { align: 'right' });
+    doc.setFontSize(11); doc.text(o.numero, W - M, 20, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    const fechaDoc = tipo === 'ingreso' ? o.ingreso.fecha : tipo === 'salida' ? o.salida.fecha : datos.ahora();
+    doc.text(ui.fechaHora(fechaDoc), W - M, 26.5, { align: 'right' });
+    y = 38;
+
+    const espacio = (alto) => { if (y + alto > H - 18) { doc.addPage(); y = 18; } };
+    const seccion = (texto) => {
+      espacio(20);
+      doc.setFillColor(...AZUL); doc.rect(M, y, 2.2, 5, 'F');
+      doc.setTextColor(...NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+      doc.text(texto, M + 5, y + 4); y += 8;
+    };
+    const tabla = (opciones) => {
+      doc.autoTable(Object.assign({ startY: y, margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles: { fontSize: 8.6, cellPadding: 2.2, lineColor: [205, 214, 230], lineWidth: 0.2, textColor: NAVY, overflow: 'linebreak' }, headStyles: { fillColor: NAVY, textColor: 255 } }, opciones));
+      y = doc.lastAutoTable.finalY + 5;
+    };
+    const etiqueta = { fontStyle: 'bold', fillColor: SUAVE, cellWidth: 30 };
+    const ficha = (pares) => {
+      const filas = [];
+      for (let i = 0; i < pares.length; i += 2) {
+        const a = pares[i], b = pares[i + 1] || ['', ' '];
+        filas.push([a[0], limpio(a[1]), b[0], limpio(b[1])]);
+      }
+      tabla({ body: filas, columnStyles: { 0: etiqueta, 2: etiqueta } });
+    };
+    const bloque = (pares) => {
+      const filas = pares.filter((p) => p[1]).map((p) => [p[0], limpio(p[1])]);
+      if (filas.length) tabla({ body: filas, columnStyles: { 0: etiqueta } });
+    };
+    const parrafo = (texto) => {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); doc.setTextColor(...GRIS);
+      for (const linea of limpio(texto).split('\n')) {
+        for (const l of doc.splitTextToSize('- ' + linea, W - 2 * M)) { espacio(4); doc.text(l, M, y + 3); y += 3.7; }
+      }
+      y += 4;
+    };
+
+    seccion('Cliente');
+    ficha([['Nombre', cliente.nombre], ['Documento', cliente.documento], ['Celular', cliente.telefono], ['Correo', cliente.correo], ['Dirección', cliente.direccion], ['Técnico', o.tecnico]]);
+    seccion('Equipo');
+    ficha([['Tipo', o.equipo.tipo], ['Marca', o.equipo.marca], ['Modelo', o.equipo.modelo], ['Serie', o.equipo.serie], ['Color', o.equipo.color], ['Ingreso', ui.fecha(o.ingreso.fecha)]]);
+
+    const conceptos = (items) => {
+      tabla({
+        head: [['Descripción', 'Tipo', 'Cant.', 'Valor unit.', 'Total']],
+        body: items.map((i) => [limpio(i.descripcion), datos.TIPOS_ITEM[i.tipo] || '', String(i.cantidad), ui.pesos(i.precio), ui.pesos(i.precio * i.cantidad)]),
+        columnStyles: { 1: { cellWidth: 28 }, 2: { halign: 'right', cellWidth: 14 }, 3: { halign: 'right', cellWidth: 28 }, 4: { halign: 'right', cellWidth: 28 } }
+      });
+    };
+    const resumen = (filas) => {
+      espacio(filas.length * 6.5);
+      tabla({ body: filas, margin: { left: W - M - 82, right: M }, tableWidth: 82, columnStyles: { 0: { fontStyle: 'bold', fillColor: SUAVE }, 1: { halign: 'right' } } });
+    };
+    const totalesBase = () => [['Subtotal', ui.pesos(t.subtotal)], ...(t.descuento ? [['Descuento', '-' + ui.pesos(t.descuento)]] : []), ...(t.iva ? [[`IVA ${n.ivaPorcentaje}%`, ui.pesos(t.iva)]] : []), ['TOTAL', ui.pesos(t.total)]];
+
+    const galeria = async (fase, titulo) => {
+      const lista = fotos.filter((f) => f.fase === fase);
+      if (!lista.length) return;
+      const ancho = (W - 2 * M - 8) / 3, alto = ancho * 0.75;
+      espacio(alto + 16);
+      seccion(`${titulo} (${lista.length})`);
+      for (let i = 0; i < lista.length; i++) {
+        const col = i % 3;
+        if (col === 0) espacio(alto + 7);
+        const url = await aDataUrl(lista[i].blob);
+        const p = doc.getImageProperties(url);
+        const k = Math.min(ancho / p.width, alto / p.height);
+        const x = M + col * (ancho + 4);
+        doc.setFillColor(...SUAVE); doc.rect(x, y, ancho, alto, 'F');
+        doc.addImage(url, 'JPEG', x + (ancho - p.width * k) / 2, y + (alto - p.height * k) / 2, p.width * k, p.height * k);
+        doc.setFontSize(6.5); doc.setTextColor(...GRIS); doc.text(ui.fechaHora(lista[i].fecha), x, y + alto + 3);
+        if (col === 2 || i === lista.length - 1) y += alto + 7;
+      }
+      y += 2;
+    };
+
+    const firmas = (firmaCliente, nombreCliente) => {
+      espacio(36);
+      y += 4;
+      if (firmaCliente) doc.addImage(firmaCliente, 'PNG', M, y, 60, 20, undefined, 'FAST');
+      doc.setDrawColor(...NAVY); doc.line(M, y + 21, M + 76, y + 21); doc.line(W - M - 76, y + 21, W - M, y + 21);
+      doc.setFontSize(8); doc.setTextColor(...NAVY); doc.setFont('helvetica', 'normal');
+      doc.text(limpio(nombreCliente), M, y + 25); doc.text('Cliente', M, y + 29);
+      doc.text(limpio(o.tecnico || n.nombre), W - M - 76, y + 25); doc.text(limpio('Por ' + n.nombre), W - M - 76, y + 29);
+      y += 34;
+    };
+
+    if (tipo === 'ingreso') {
+      seccion('Condición de ingreso');
+      bloque([['Falla / solicitud', o.ingreso.falla], ['¿Enciende?', o.ingreso.enciende], ['Estado físico', o.ingreso.estadoFisico.join(', ') || 'Sin novedades marcadas'], ['Accesorios', o.ingreso.accesorios.join(', ') || 'Ninguno'], ['Información', o.ingreso.respaldoInfo], ['Observaciones', o.ingreso.observaciones], ['Entrega estimada', o.ingreso.fechaPromesa && ui.fecha(o.ingreso.fechaPromesa)]]);
+      const abono = (o.pagos || []).filter((p) => !p.anulado && p.nota === 'Abono al ingreso').reduce((s, p) => s + p.monto, 0);
+      if (abono) bloque([['Abono recibido', ui.pesos(abono)]]);
+      await galeria('ingreso', 'Evidencias de recepción');
+      seccion('Condiciones de recepción');
+      parrafo(n.condicionesIngreso.replace('{dias}', n.diasAbandono));
+      firmas(o.ingreso.firma, cliente.nombre);
+    }
+
+    if (tipo === 'cotizacion') {
+      const d = o.diagnostico || {};
+      seccion('Diagnóstico');
+      bloque([['Solicitud', o.ingreso.falla], ['Hallazgos', d.hallazgos], ['Causa', d.causa], ['Recomendación', d.recomendacion]]);
+      seccion('Detalle de la cotización');
+      conceptos(o.items);
+      resumen(totalesBase().concat(t.pagado ? [['Abonado', ui.pesos(t.pagado)], ['Saldo', ui.pesos(t.saldo)]] : []));
+      if (o.cotizacion.nota) bloque([['Nota', o.cotizacion.nota]]);
+      seccion('Condiciones');
+      parrafo(`Cotización válida por ${o.cotizacion.validezDias || n.validezDias} días.\n` + n.condicionesCotizacion);
+      firmas('', cliente.nombre);
+    }
+
+    if (tipo === 'salida') {
+      const s = o.salida;
+      seccion('Trabajo realizado');
+      bloque([['Diagnóstico', (o.diagnostico || {}).hallazgos], ['Trabajo', s.trabajo], ['Pruebas OK', s.pruebas.join(', ')], ['Observaciones', s.observaciones], ['Recibe', [s.recibe, s.recibeDoc].filter(Boolean).join(' - CC ')]]);
+      const cobrados = o.estado === 'devuelto' ? o.items.filter((i) => i.tipo === 'diagnostico') : o.items;
+      if (cobrados.length) { seccion('Liquidación'); conceptos(cobrados); }
+      resumen(totalesBase().concat([['Pagado', ui.pesos(t.pagado)], ['Saldo', ui.pesos(t.saldo)]]));
+      const pagos = (o.pagos || []).filter((p) => !p.anulado);
+      if (pagos.length) tabla({ head: [['Fecha de pago', 'Medio', 'Valor']], body: pagos.map((p) => [ui.fechaHora(p.fecha), p.metodo, ui.pesos(p.monto)]), columnStyles: { 2: { halign: 'right' } } });
+      await galeria('ingreso', 'Cómo se recibió');
+      await galeria('salida', 'Cómo se entrega');
+      if (s.garantiaDias) {
+        const vence = new Date(s.fecha); vence.setDate(vence.getDate() + s.garantiaDias);
+        seccion(`Garantía: ${s.garantiaDias} días (hasta ${ui.fecha(vence.toISOString())})`);
+        parrafo(n.condicionesSalida);
+      }
+      parrafo('El cliente declara recibir el equipo y sus accesorios a satisfacción, salvo las observaciones anotadas.');
+      firmas(s.firma, s.recibe);
+    }
+
+    const paginas = doc.getNumberOfPages();
+    for (let i = 1; i <= paginas; i++) {
+      doc.setPage(i);
+      doc.setFontSize(7); doc.setTextColor(...GRIS); doc.setFont('helvetica', 'normal');
+      doc.text(limpio([n.nombre, n.direccion, n.ciudad].filter(Boolean).join(' · ')), M, H - 8);
+      doc.text(`${o.numero} · Página ${i} de ${paginas}`, W - M, H - 8, { align: 'right' });
+    }
+    const nombres = { ingreso: 'Entrada', cotizacion: 'Cotizacion', salida: 'Salida' };
+    return { blob: doc.output('blob'), nombre: `${nombres[tipo]}-${o.numero}.pdf` };
+  }
+
+  window.TSI.pdf = { generar };
+})();

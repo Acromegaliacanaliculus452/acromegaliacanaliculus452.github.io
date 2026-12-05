@@ -1,0 +1,160 @@
+/* Clientes, estadística mensual y ajustes. */
+(function () {
+  const { logica, datos, ui, vistas } = window.TSI;
+  const { esc, pesos, campo, area } = ui;
+
+  const formCliente = (c, alListo) => ui.ventana({
+    titulo: c.id ? 'Editar cliente' : 'Cliente nuevo',
+    cuerpo: `<div class="rejilla">${campo('Nombre o empresa *', 'nombre', c.nombre, 'required', 'ancho')}${campo('Cédula / NIT', 'documento', c.documento)}${campo('Celular / WhatsApp *', 'telefono', c.telefono, 'required inputmode="tel"')}
+      ${campo('Correo', 'correo', c.correo, 'type="email"')}${campo('Dirección', 'direccion', c.direccion)}${area('Notas', 'notas', c.notas)}</div>`,
+    alGuardar: async (v) => { const g = await datos.guardarCliente(Object.assign(c, v)); ui.aviso('Cliente guardado'); alListo(g); }
+  });
+
+  vistas.clientes = async (raiz) => {
+    const { ordenes, clientes, negocio } = await vistas.contexto();
+    const lista = [...clientes.values()];
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Clientes</h1><div class="sub">${lista.length} registrados</div></div><button class="btn" id="nuevo">Cliente nuevo</button></div>
+      <div class="filtros"><input type="search" id="buscar" placeholder="Buscar por nombre, celular o documento…" aria-label="Buscar cliente"></div><div class="lista" id="resultado"></div>`;
+    const pintar = () => {
+      const q = raiz.querySelector('#buscar').value.toLowerCase();
+      raiz.querySelector('#resultado').innerHTML = lista.filter((c) => [c.nombre, c.telefono, c.documento].join(' ').toLowerCase().includes(q)).map((c) => {
+        const suyas = ordenes.filter((o) => o.clienteId === c.id);
+        const total = suyas.filter((o) => !logica.estaAbierta(o)).reduce((s, o) => s + logica.totales(o, negocio.ivaPorcentaje).total, 0);
+        return `<a class="fila" href="#/cliente/${esc(c.id)}"><div style="min-width:0"><b>${esc(c.nombre)}</b><div class="sub">${esc([c.telefono, c.documento, c.correo].filter(Boolean).join(' · '))}</div></div>
+          <div class="der"><b>${pesos(total)}</b><span class="sub">${suyas.length} orden(es)</span></div></a>`;
+      }).join('') || '<div class="vacio">Sin clientes para mostrar.</div>';
+    };
+    raiz.querySelector('#buscar').oninput = pintar;
+    raiz.querySelector('#nuevo').onclick = () => formCliente({}, (g) => { location.hash = '#/cliente/' + g.id; });
+    pintar();
+  };
+
+  vistas.cliente = async (raiz, id) => {
+    const { ordenes, clientes, negocio } = await vistas.contexto();
+    const c = clientes.get(id);
+    if (!c) { raiz.innerHTML = '<div class="vacio">Cliente no encontrado.</div>'; return; }
+    const suyas = ordenes.filter((o) => o.clienteId === id);
+    const wa = ui.enlaceWhatsApp(c.telefono, `Hola ${c.nombre.split(' ')[0]}, te escribe ${negocio.nombre}.`);
+    raiz.innerHTML = `<div class="cabecera"><div><div class="sub"><a href="#/clientes">Clientes</a></div><h1>${esc(c.nombre)}</h1></div>
+        <div class="acciones" style="margin:0">${wa ? `<a class="btn sec" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn sec" id="editar">Editar</button><a class="btn" href="#/recibir/${esc(id)}">Recibir equipo</a></div></div>
+      <section class="card"><dl class="datos"><dt>Documento</dt><dd>${esc(c.documento || '—')}</dd><dt>Celular</dt><dd>${esc(c.telefono || '—')}</dd><dt>Correo</dt><dd>${esc(c.correo || '—')}</dd><dt>Dirección</dt><dd>${esc(c.direccion || '—')}</dd><dt>Notas</dt><dd>${esc(c.notas || '—')}</dd></dl></section>
+      <section class="card"><h2>Historial de servicios</h2><div class="lista">${suyas.map((o) => ui.filaOrden(o, clientes, negocio.ivaPorcentaje)).join('') || '<div class="vacio">Todavía no tiene órdenes.</div>'}</div></section>`;
+    raiz.querySelector('#editar').onclick = () => formCliente(c, () => window.TSI.app.pintar(true));
+  };
+
+  /* Una sola serie (ventas por mes): barras de un color, rótulo en el mayor y el actual, detalle al pasar o tocar. */
+  function grafica(caja, serie, elegido, alElegir) {
+    const A = Math.max(320, caja.clientWidth), H = 230, izq = 58, der = 6, arriba = 22, abajo = 24;
+    const maximo = Math.max(...serie.map((s) => s.ventas), 1);
+    const base = Math.pow(10, Math.floor(Math.log10(maximo)));
+    const tope = [1, 2, 4, 5, 10].map((m) => m * base).find((v) => v >= maximo);
+    const paso = (A - izq - der) / serie.length, ancho = Math.min(28, paso - 6);
+    const y = (v) => arriba + (H - arriba - abajo) * (1 - v / tope);
+    const corto = (v) => (v >= 1e6 ? '$' + (v / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + ' mil' : '$' + Math.round(v));
+    const mayor = serie.reduce((a, b) => (b.ventas > a.ventas ? b : a));
+    let s = [0, 0.5, 1].map((p) => `<line class="rej" x1="${izq}" x2="${A - der}" y1="${y(tope * p)}" y2="${y(tope * p)}"/><text x="${izq - 8}" y="${y(tope * p) + 4}" text-anchor="end">${corto(tope * p)}</text>`).join('');
+    serie.forEach((m, i) => {
+      const x = izq + paso * i + (paso - ancho) / 2, top = y(m.ventas), fondo = y(0), r = Math.min(4, fondo - top);
+      s += `<rect class="zona ${m.mes === elegido ? 'sel' : ''}" x="${izq + paso * i}" y="${arriba}" width="${paso}" height="${H - arriba - abajo}" data-i="${i}" tabindex="0" aria-label="${ui.nombreMes(m.mes)}: ${pesos(m.ventas)}"/>`;
+      if (m.ventas > 0) s += `<path class="barra" pointer-events="none" d="M${x} ${fondo}V${top + r}Q${x} ${top} ${x + r} ${top}H${x + ancho - r}Q${x + ancho} ${top} ${x + ancho} ${top + r}V${fondo}Z"/>`;
+      if (m.ventas > 0 && (m === mayor || m.mes === elegido)) s += `<text x="${x + ancho / 2}" y="${top - 6}" text-anchor="middle" style="fill:var(--text)">${corto(m.ventas)}</text>`;
+      if (paso > 34 || i % 2 === (serie.length - 1) % 2) s += `<text x="${x + ancho / 2}" y="${H - 6}" text-anchor="middle">${ui.nombreMes(m.mes, true)}</text>`;
+    });
+    caja.innerHTML = `<svg viewBox="0 0 ${A} ${H}" role="img" aria-label="Ventas de los últimos 12 meses">${s}</svg><div class="globo oculto"></div>`;
+    const globo = caja.querySelector('.globo');
+    caja.querySelectorAll('.zona').forEach((z) => {
+      const m = serie[Number(z.dataset.i)];
+      const ver = () => {
+        const escala = caja.clientWidth / A;
+        globo.innerHTML = `<b>${esc(ui.nombreMes(m.mes))}</b><br>Ventas ${pesos(m.ventas)}<br>${m.entregas} entrega(s)`;
+        globo.classList.remove('oculto');
+        const medio = (izq + paso * Number(z.dataset.i) + paso / 2) * escala;
+        globo.style.left = Math.min(Math.max(medio, 80), caja.clientWidth - 80) + 'px';
+        globo.style.top = Math.max(y(m.ventas) * escala - 8, 62) + 'px';
+      };
+      z.onpointerenter = z.onfocus = ver;
+      z.onpointerleave = z.onblur = () => globo.classList.add('oculto');
+      z.onclick = () => alElegir(m.mes);
+    });
+  }
+
+  vistas.estadisticas = async (raiz, mesPedido) => {
+    const { ordenes, clientes, negocio } = await vistas.contexto();
+    const iva = negocio.ivaPorcentaje;
+    const hoyMes = logica.mesDe(ui.hoy());
+    const mes = /^\d{4}-\d{2}$/.test(mesPedido || '') ? mesPedido : hoyMes;
+    const e = logica.estadisticaMes(ordenes, mes, iva);
+    const previo = logica.estadisticaMes(ordenes, logica.mesesHasta(mes, 2)[0], iva);
+    const serie = logica.mesesHasta(mes > hoyMes ? mes : hoyMes, 12).map((m) => logica.estadisticaMes(ordenes, m, iva));
+    const cambio = previo.ventas ? Math.round((e.ventas - previo.ventas) / previo.ventas * 100) : null;
+    const reparto = (obj) => {
+      const filas = Object.entries(obj).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+      const max = filas.length ? filas[0][1] : 1;
+      return filas.map(([n, v]) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(n)}</span><b>${pesos(v)}</b></div><div class="medidor" style="width:${v / max * 100}%"></div></div>`).join('') || '<p class="sub">Sin datos este mes.</p>';
+    };
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Estadística mensual</h1><div class="sub">${ui.nombreMes(mes)}</div></div>
+        <div><label for="mes">Mes</label><input type="month" id="mes" value="${mes}"></div></div>
+      <div class="kpis">
+        <div class="kpi"><small>Ventas</small><strong>${pesos(e.ventas)}</strong><em>${cambio === null ? 'sin mes anterior' : `${cambio >= 0 ? '▲' : '▼'} ${Math.abs(cambio)}% vs. mes anterior`}</em></div>
+        <div class="kpi"><small>Recaudado</small><strong>${pesos(e.recaudo)}</strong><em>dinero que entró</em></div>
+        <div class="kpi"><small>Costo de repuestos</small><strong>${pesos(e.costo)}</strong><em>de lo vendido</em></div>
+        <div class="kpi"><small>Utilidad bruta</small><strong>${pesos(e.utilidad)}</strong><em>sin IVA ni gastos fijos</em></div>
+        <div class="kpi"><small>Equipos</small><strong>${e.ingresos} / ${e.entregas}</strong><em>ingresados / entregados</em></div>
+        <div class="kpi"><small>Venta promedio</small><strong>${pesos(e.promedio)}</strong><em>por trabajo cobrado</em></div></div>
+      <section class="card"><h2>Ventas de los últimos 12 meses <span class="sub">toca un mes para ver su detalle</span></h2><div class="grafica" id="grafica"></div>
+        <details style="margin-top:14px"><summary class="sub">Ver como tabla</summary><div class="desliza"><table class="tabla"><thead><tr><th>Mes</th><th class="n">Entregas</th><th class="n">Ventas</th><th class="n">Recaudo</th><th class="n">Utilidad</th></tr></thead>
+          <tbody>${[...serie].reverse().map((m) => `<tr><td>${ui.nombreMes(m.mes)}</td><td class="n">${m.entregas}</td><td class="n">${pesos(m.ventas)}</td><td class="n">${pesos(m.recaudo)}</td><td class="n">${pesos(m.utilidad)}</td></tr>`).join('')}</tbody></table></div></details></section>
+      <div class="dos"><section class="card"><h2>Ventas por tipo de equipo</h2>${reparto(e.porTipo)}</section><section class="card"><h2>Recaudo por medio de pago</h2>${reparto(e.porMetodo)}</section></div>
+      <section class="card"><h2>Trabajos cerrados en el mes</h2><div class="lista">${e.cerradas.map((o) => ui.filaOrden(o, clientes, iva)).join('') || '<div class="vacio">Aún no hay trabajos cerrados en este mes.</div>'}</div></section>`;
+    const ir = (m) => location.replace('#/estadisticas/' + m);
+    raiz.querySelector('#mes').onchange = (ev) => { if (ev.target.value) ir(ev.target.value); };
+    grafica(raiz.querySelector('#grafica'), serie, mes, ir);
+  };
+
+  vistas.ajustes = async (raiz) => {
+    const [n, l] = await Promise.all([datos.negocio(), datos.local()]);
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Negocio, documentos y respaldo</div></div></div>
+      <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
+        <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>
+        <p class="sub" style="margin-top:8px">Último respaldo: ${ui.fechaHora(l.ultimoRespaldo)}</p>
+        <div class="acciones"><button class="btn" id="exportar">Crear respaldo</button><button class="btn sec" id="importar">Importar respaldo</button></div></section>
+      <form class="card" id="negocio"><h2>Datos del negocio (salen en los documentos)</h2><div class="rejilla">
+        ${campo('Nombre *', 'nombre', n.nombre, 'required')}${campo('NIT / Cédula', 'nit', n.nit)}${campo('Teléfono / WhatsApp', 'telefono', n.telefono)}${campo('Correo', 'correo', n.correo)}
+        ${campo('Dirección', 'direccion', n.direccion)}${campo('Ciudad', 'ciudad', n.ciudad)}${campo('Lema', 'lema', n.lema, '', 'ancho')}
+        ${campo('Técnicos (separados por coma)', 'tecnicos', n.tecnicos, '', 'ancho')}
+        ${campo('Garantía por defecto (días)', 'garantiaDias', n.garantiaDias, 'type="number" min="0"')}${campo('Validez de cotización (días)', 'validezDias', n.validezDias, 'type="number" min="1"')}
+        ${campo('IVA (%)', 'ivaPorcentaje', n.ivaPorcentaje, 'type="number" min="0" max="100"')}${campo('Días para cobrar bodegaje', 'diasAbandono', n.diasAbandono, 'type="number" min="1"')}
+        ${area('Condiciones de la ficha de entrada ({dias} = días de bodegaje)', 'condicionesIngreso', n.condicionesIngreso, 'rows="6"')}
+        ${area('Condiciones de la cotización', 'condicionesCotizacion', n.condicionesCotizacion, 'rows="4"')}
+        ${area('Condiciones de garantía (ficha de salida)', 'condicionesSalida', n.condicionesSalida, 'rows="4"')}</div>
+        <div class="acciones"><button class="btn">Guardar ajustes</button></div></form>
+      <form class="card" id="dispositivo"><h2>Este dispositivo</h2><div class="rejilla">${campo('Letra para numerar órdenes (distinta en cada equipo) *', 'letra', l.letra, 'required maxlength="2" pattern="[A-Za-z]{1,2}"')}</div>
+        <p class="interno" style="margin-top:8px">La próxima orden de este dispositivo empezará por TSI-${esc(l.letra)}.</p><div class="acciones"><button class="btn sec">Guardar letra</button></div></form>`;
+
+    const fn = raiz.querySelector('#negocio');
+    fn.onsubmit = async (ev) => { ev.preventDefault(); if (!ui.valido(fn)) return; await datos.guardarNegocio(Object.assign(n, ui.leer(fn))); ui.aviso('Ajustes guardados'); };
+    const fd = raiz.querySelector('#dispositivo');
+    fd.onsubmit = async (ev) => { ev.preventDefault(); if (!ui.valido(fd)) return; l.letra = ui.leer(fd).letra.toUpperCase(); await datos.guardarLocal(l); ui.aviso('Letra guardada'); window.TSI.app.pintar(true); };
+
+    raiz.querySelector('#exportar').onclick = () => ui.ventana({
+      titulo: 'Crear respaldo cifrado', boton: 'Crear y descargar',
+      cuerpo: `<div class="rejilla">${campo('Clave del respaldo (mínimo 8) *', 'clave', '', 'type="password" required minlength="8" autocomplete="new-password"', 'ancho')}${campo('Repite la clave *', 'clave2', '', 'type="password" required autocomplete="new-password"', 'ancho')}</div>`,
+      alGuardar: async (v) => {
+        if (v.clave.length < 8) { ui.aviso('La clave debe tener al menos 8 caracteres.', true); return false; }
+        if (v.clave !== v.clave2) { ui.aviso('Las claves no coinciden.', true); return false; }
+        ui.descargar(await window.TSI.respaldo.crear(v.clave), `TSI-Taller-${ui.hoy()}.tsitaller`);
+        ui.aviso('Respaldo creado');
+        window.TSI.app.pintar(true);
+      }
+    });
+    raiz.querySelector('#importar').onclick = () => ui.ventana({
+      titulo: 'Importar respaldo', boton: 'Importar y unir',
+      cuerpo: `<div class="rejilla"><div class="ancho"><label>Archivo .tsitaller *</label><input type="file" id="archivo" required></div>${campo('Clave del respaldo *', 'clave', '', 'type="password" required autocomplete="off"', 'ancho')}</div>`,
+      alGuardar: async (v, form) => {
+        const r = await window.TSI.respaldo.importar(form.querySelector('#archivo').files[0], v.clave);
+        ui.aviso(`Listo: ${r.ordenes.nuevos} órdenes nuevas, ${r.ordenes.actualizados} actualizadas, ${r.fotos} fotos.`);
+        window.TSI.app.pintar(true);
+      }
+    });
+  };
+})();

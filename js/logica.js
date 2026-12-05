@@ -1,0 +1,141 @@
+/* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
+(function (raiz) {
+  const ESTADOS = [
+    { id: 'recibido', nombre: 'Recibido', color: '#60a5fa' },
+    { id: 'diagnostico', nombre: 'En diagnóstico', color: '#a78bfa' },
+    { id: 'cotizado', nombre: 'Esperando aprobación', color: '#fbbf24' },
+    { id: 'aprobado', nombre: 'Aprobado', color: '#2dd4bf' },
+    { id: 'repuesto', nombre: 'Esperando repuesto', color: '#fb923c' },
+    { id: 'reparacion', nombre: 'En reparación', color: '#38bdf8' },
+    { id: 'listo', nombre: 'Listo para entregar', color: '#4ade80' },
+    { id: 'entregado', nombre: 'Entregado', color: '#94a3b8' },
+    { id: 'devuelto', nombre: 'Devuelto sin reparar', color: '#f87171' }
+  ];
+  const CERRADOS = ['entregado', 'devuelto'];
+
+  const estadoInfo = (id) => ESTADOS.find((e) => e.id === id) || ESTADOS[0];
+  const estaAbierta = (o) => !CERRADOS.includes(o.estado);
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+  /* Totales de una orden. Si la cotización fue rechazada y el equipo se devolvió,
+     solo se cobra lo marcado como diagnóstico. */
+  function totales(orden, ivaPorcentaje) {
+    let items = orden.items || [];
+    if (orden.estado === 'devuelto') items = items.filter((i) => i.tipo === 'diagnostico');
+    const subtotal = items.reduce((s, i) => s + num(i.cantidad) * num(i.precio), 0);
+    const costo = items.reduce((s, i) => s + num(i.cantidad) * num(i.costo), 0);
+    const cot = orden.cotizacion || {};
+    const descuento = Math.min(Math.max(num(cot.descuento), 0), subtotal);
+    const base = subtotal - descuento;
+    const iva = cot.aplicaIva ? Math.round(base * num(ivaPorcentaje == null ? 19 : ivaPorcentaje) / 100) : 0;
+    const total = base + iva;
+    const pagado = (orden.pagos || []).filter((p) => !p.anulado).reduce((s, p) => s + num(p.monto), 0);
+    return { subtotal, descuento, iva, total, costo, utilidad: base - costo, pagado, saldo: total - pagado };
+  }
+
+  /* Mes local "AAAA-MM" de una fecha ISO. */
+  function mesDe(iso) {
+    if (!iso) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso.slice(0, 7);
+    const d = new Date(iso);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+
+  function mesesHasta(mes, cantidad) {
+    let [a, m] = mes.split('-').map(Number);
+    const lista = [];
+    for (let i = 0; i < cantidad; i++) {
+      lista.unshift(a + '-' + String(m).padStart(2, '0'));
+      m--;
+      if (m === 0) { m = 12; a--; }
+    }
+    return lista;
+  }
+
+  /* Ventas = órdenes cerradas en el mes (fecha de salida).
+     Recaudo = pagos recibidos en el mes, sin importar la orden. */
+  function estadisticaMes(ordenes, mes, ivaPorcentaje) {
+    const r = { mes, ingresos: 0, entregas: 0, ventas: 0, costo: 0, utilidad: 0, recaudo: 0, promedio: 0, porMetodo: {}, porTipo: {}, cerradas: [] };
+    let conCobro = 0;
+    for (const o of ordenes) {
+      if (o.borrado) continue;
+      if (mesDe(o.ingreso && o.ingreso.fecha) === mes) r.ingresos++;
+      for (const p of o.pagos || []) {
+        if (!p.anulado && mesDe(p.fecha) === mes) {
+          r.recaudo += num(p.monto);
+          r.porMetodo[p.metodo] = (r.porMetodo[p.metodo] || 0) + num(p.monto);
+        }
+      }
+      if (!estaAbierta(o) && o.salida && mesDe(o.salida.fecha) === mes) {
+        const t = totales(o, ivaPorcentaje);
+        if (o.estado === 'entregado') r.entregas++;
+        r.ventas += t.total;
+        r.costo += t.costo;
+        r.utilidad += t.utilidad;
+        if (t.total > 0) conCobro++;
+        const tipo = (o.equipo && o.equipo.tipo) || 'Otro';
+        r.porTipo[tipo] = (r.porTipo[tipo] || 0) + t.total;
+        r.cerradas.push(o);
+      }
+    }
+    r.promedio = conCobro ? Math.round(r.ventas / conCobro) : 0;
+    return r;
+  }
+
+  /* Consecutivo por dispositivo: TSI-P0001, TSI-M0001... */
+  function siguienteNumero(ordenes, letra) {
+    const re = new RegExp('^TSI-' + letra + '(\\d+)$');
+    let max = 0;
+    for (const o of ordenes) {
+      const m = re.exec(o.numero || '');
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+    return 'TSI-' + letra + String(max + 1).padStart(4, '0');
+  }
+
+  /* ===== Unión de datos entre dispositivos ===== */
+  const masNuevo = (a, b) => (String(b.actualizado || '') > String(a.actualizado || '') ? b : a);
+
+  function unirListas(vieja, nueva, eliminados) {
+    const mapa = new Map();
+    for (const x of vieja || []) mapa.set(x.id, x);
+    for (const x of nueva || []) {
+      const previo = mapa.get(x.id);
+      const junto = Object.assign({}, previo, x);
+      if (previo && previo.anulado && !x.anulado) { junto.anulado = previo.anulado; junto.motivoAnulacion = previo.motivoAnulacion; }
+      mapa.set(x.id, junto);
+    }
+    return [...mapa.values()]
+      .filter((x) => !eliminados.has(x.id))
+      .sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')));
+  }
+
+  /* Gana la versión más reciente de la orden, pero las listas (pagos, bitácora,
+     historial, costos) se unen para no perder lo anotado en el otro dispositivo. */
+  function unirOrden(a, b) {
+    const nueva = masNuevo(a, b);
+    const vieja = nueva === a ? b : a;
+    const eliminados = new Set([...(a.eliminados || []), ...(b.eliminados || [])]);
+    const r = Object.assign({}, nueva, { eliminados: [...eliminados] });
+    for (const campo of ['pagos', 'bitacora', 'historial', 'items']) r[campo] = unirListas(vieja[campo], nueva[campo], eliminados);
+    return r;
+  }
+
+  function unirColeccion(locales, remotos, combinar) {
+    const mapa = new Map(locales.map((x) => [x.id, x]));
+    const cambios = [];
+    let nuevos = 0, actualizados = 0;
+    for (const r of remotos) {
+      const l = mapa.get(r.id);
+      if (!l) { cambios.push(r); nuevos++; continue; }
+      const res = combinar ? combinar(l, r) : masNuevo(l, r);
+      if (res !== l && JSON.stringify(res) !== JSON.stringify(l)) { cambios.push(res); actualizados++; }
+    }
+    return { cambios, nuevos, actualizados };
+  }
+
+  const api = { ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo };
+  raiz.TSI = raiz.TSI || {};
+  raiz.TSI.logica = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

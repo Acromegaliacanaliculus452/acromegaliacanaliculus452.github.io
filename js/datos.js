@@ -1,0 +1,116 @@
+/* Operaciones sobre clientes, órdenes, fotos y ajustes. */
+(function () {
+  const { db, logica } = window.TSI;
+  const ahora = () => new Date().toISOString();
+  const id = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+
+  const NEGOCIO_BASE = {
+    id: 'negocio',
+    nombre: 'TSI',
+    lema: 'Soluciones integrales en seguridad electrónica y tecnología',
+    nit: '',
+    telefono: '310 756 7232',
+    correo: 'tsi.techsecurity@gmail.com',
+    direccion: '',
+    ciudad: 'Bogotá y Cundinamarca',
+    tecnicos: '',
+    ivaPorcentaje: 19,
+    garantiaDias: 90,
+    validezDias: 8,
+    diasAbandono: 60,
+    condicionesIngreso: [
+      'El cliente declara ser propietario del equipo o estar autorizado para entregarlo.',
+      'El diagnóstico puede revelar fallas adicionales; ningún trabajo con costo se hace sin aprobación.',
+      'Se recomienda respaldar la información. El taller no responde por pérdida de datos derivada de la falla o del estado previo del equipo.',
+      'Los equipos no reclamados después de {dias} días del aviso de entrega podrán generar costo de bodegaje.',
+      'Los datos personales se usan únicamente para gestionar este servicio (Ley 1581 de 2012).'
+    ].join('\n'),
+    condicionesCotizacion: [
+      'Valores en pesos colombianos (COP).',
+      'Precios de repuestos sujetos a disponibilidad del proveedor.',
+      'El trabajo inicia una vez aprobada la cotización.'
+    ].join('\n'),
+    condicionesSalida: [
+      'La garantía cubre únicamente el trabajo realizado y los repuestos instalados descritos en este documento.',
+      'No cubre golpes, humedad, sobrecargas eléctricas, sellos alterados ni intervención de terceros.',
+      'Las baterías y consumibles se rigen además por la garantía del fabricante.'
+    ].join('\n'),
+    actualizado: ''
+  };
+
+  const TIPOS = ['Portátil', 'PC de escritorio', 'Todo en uno', 'Celular', 'Tablet', 'Impresora', 'Monitor / TV', 'DVR / NVR', 'Cámara', 'Control de acceso', 'Alarma', 'Router / Red', 'Servicio en sitio', 'Otro'];
+  const ACCESORIOS = ['Cargador', 'Cable de poder', 'Batería', 'Maletín / funda', 'Mouse', 'Teclado', 'Memoria USB', 'Disco externo', 'Caja', 'Control remoto'];
+  const ESTADO_FISICO = ['Rayones', 'Golpes o abolladuras', 'Pantalla fisurada', 'Bisagras flojas o rotas', 'Faltan tornillos', 'Teclas faltantes', 'Puertos dañados', 'Señales de humedad', 'Batería inflada', 'Sellos alterados / abierto antes'];
+  const PRUEBAS = ['Enciende y arranca', 'Pantalla', 'Teclado y panel táctil', 'Batería carga y retiene', 'Wi-Fi / Bluetooth', 'Audio y micrófono', 'Cámara', 'Puertos USB', 'Temperatura estable', 'Limpieza final'];
+  const METODOS = ['Efectivo', 'Nequi', 'Daviplata', 'Transferencia', 'Tarjeta', 'Otro'];
+  const TIPOS_ITEM = { mano: 'Mano de obra', repuesto: 'Repuesto', diagnostico: 'Diagnóstico', otro: 'Otro' };
+
+  /* Ajustes propios de este dispositivo: no se sincronizan. */
+  async function local() {
+    let l = await db.uno('ajustes', 'local');
+    if (!l) {
+      const movil = /Android|iPhone|iPad/i.test(navigator.userAgent);
+      l = await db.guardar('ajustes', { id: 'local', letra: movil ? 'M' : 'P', ultimoRespaldo: '' });
+    }
+    return l;
+  }
+  const guardarLocal = (l) => db.guardar('ajustes', l);
+
+  const negocio = async () => Object.assign({}, NEGOCIO_BASE, await db.uno('ajustes', 'negocio'));
+  const guardarNegocio = (n) => db.guardar('ajustes', Object.assign(n, { id: 'negocio', actualizado: ahora() }));
+
+  const vivos = (l) => l.filter((x) => !x.borrado);
+  const ordenes = async () => vivos(await db.todos('ordenes')).sort((a, b) => b.creado.localeCompare(a.creado));
+  const clientes = async () => vivos(await db.todos('clientes')).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const orden = (i) => db.uno('ordenes', i);
+  const cliente = (i) => db.uno('clientes', i);
+
+  const guardarCliente = (c) => {
+    if (!c.id) { c.id = id(); c.creado = ahora(); }
+    c.actualizado = ahora();
+    return db.guardar('clientes', c);
+  };
+  const guardarOrden = (o) => { o.actualizado = ahora(); return db.guardar('ordenes', o); };
+
+  async function crearOrden(datos) {
+    const l = await local();
+    const todas = await db.todos('ordenes');
+    const t = ahora();
+    const o = Object.assign({
+      id: id(), creado: t, estado: 'recibido', items: [], pagos: [], bitacora: [], eliminados: [],
+      diagnostico: {}, salida: null, cotizacion: { estado: 'borrador', descuento: 0, aplicaIva: false, nota: '' }
+    }, datos);
+    o.numero = logica.siguienteNumero(todas, l.letra);
+    o.historial = [{ id: id(), fecha: t, estado: 'recibido', nota: 'Equipo recibido en el taller' }];
+    return guardarOrden(o);
+  }
+
+  function cambiarEstado(o, estado, nota) {
+    o.estado = estado;
+    o.historial.push({ id: id(), fecha: ahora(), estado, nota: nota || '' });
+  }
+
+  /* Quitar un elemento de una lista dejando rastro para que no "reviva" al unir datos. */
+  function quitar(o, campo, itemId) {
+    o[campo] = o[campo].filter((x) => x.id !== itemId);
+    o.eliminados = [...(o.eliminados || []), itemId];
+  }
+
+  async function borrarOrden(o) {
+    o.borrado = ahora();
+    await guardarOrden(o);
+    for (const f of await db.fotosDe(o.id)) await borrarFoto(f);
+  }
+  const borrarFoto = (f) => db.guardar('fotos', { id: f.id, ordenId: f.ordenId, fase: f.fase, fecha: f.fecha, borrado: ahora(), actualizado: ahora() });
+  const guardarFoto = (f) => {
+    if (!f.id) { f.id = id(); f.fecha = ahora(); }
+    f.actualizado = ahora();
+    return db.guardar('fotos', f);
+  };
+
+  window.TSI.datos = {
+    id, ahora, TIPOS, ACCESORIOS, ESTADO_FISICO, PRUEBAS, METODOS, TIPOS_ITEM,
+    local, guardarLocal, negocio, guardarNegocio, ordenes, clientes, orden, cliente,
+    guardarCliente, guardarOrden, crearOrden, cambiarEstado, quitar, borrarOrden, guardarFoto, borrarFoto, fotosDe: db.fotosDe
+  };
+})();
