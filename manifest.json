@@ -1,6 +1,6 @@
 {
-  "name": "TSI Taller — Control de servicio técnico",
-  "short_name": "TSI Taller",
+  "name": "TSI TechControl — Gestión de servicio técnico",
+  "short_name": "TechControl",
   "description": "Recepción, seguimiento, cotizaciones, entregas y estadística del taller",
   "lang": "es-CO",
   "start_url": ".",

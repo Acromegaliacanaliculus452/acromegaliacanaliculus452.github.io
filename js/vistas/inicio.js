@@ -19,12 +19,14 @@
     const atrasadas = abiertas.filter((o) => o.estado !== 'listo' && o.ingreso.fechaPromesa && o.ingreso.fechaPromesa < ui.hoy());
     const porCobrar = ordenes.filter((o) => !logica.estaAbierta(o)).reduce((s, o) => s + Math.max(0, logica.totales(o, iva).saldo), 0);
     const dias = local.ultimoRespaldo ? Math.floor((Date.now() - new Date(local.ultimoRespaldo)) / 86400000) : null;
-    const pideRespaldo = ordenes.length && (dias === null || dias >= 3);
+    const sincronizada = window.TSI.nube.conectada();
+    const recienSincronizada = sincronizada && window.TSI.nube.ultima() && Date.now() - new Date(window.TSI.nube.ultima()) < 3 * 86400000;
+    const pideRespaldo = ordenes.length && !recienSincronizada && (dias === null || dias >= 3);
 
     raiz.innerHTML = `
-      <div class="cabecera"><div><h1>Mi taller</h1><div class="sub">${new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+      <div class="cabecera"><div><h1>Panel de control</h1><div class="sub">${new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
         <a class="btn" href="#/recibir">${ui.icono('mas').replace('<svg', '<svg width="18" height="18"')} Recibir equipo</a></div>
-      ${pideRespaldo ? `<div class="nota"><span>${dias === null ? 'Todavía no tienes ningún respaldo.' : `Tu último respaldo fue hace ${dias} días.`} Los datos viven solo en este dispositivo.</span><a class="btn mini sec" href="#/ajustes">Hacer respaldo</a></div>` : ''}
+      ${pideRespaldo ? `<div class="nota"><span>${sincronizada ? 'Hace días que no sincronizas con Drive.' : (dias === null ? 'Todavía no tienes ningún respaldo.' : `Tu último respaldo fue hace ${dias} días.`) + ' Los datos viven solo en este dispositivo.'}</span><a class="btn mini sec" href="#/ajustes">Hacer respaldo</a></div>` : ''}
       <div class="kpis">
         <a class="kpi" href="#/ordenes"><small>En el taller</small><strong>${abiertas.length}</strong><em>${atrasadas.length ? atrasadas.length + ' atrasada(s)' : 'sin atrasos'}</em></a>
         <a class="kpi" href="#/ordenes/listo"><small>Listos para entregar</small><strong>${listas.length}</strong><em>avisar al cliente</em></a>

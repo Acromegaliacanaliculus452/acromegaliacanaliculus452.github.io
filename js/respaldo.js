@@ -49,7 +49,7 @@
   async function importar(archivo, clave) {
     let sobre;
     try { sobre = JSON.parse(await archivo.text()); } catch (e) { throw new Error('El archivo no es un respaldo válido.'); }
-    if (sobre.app !== 'tsi-taller') throw new Error('Este archivo no es un respaldo de TSI Taller.');
+    if (sobre.app !== 'tsi-taller') throw new Error('Este archivo no es un respaldo de TSI TechControl.');
     let paquete;
     try {
       const k = await derivar(clave, deB64(sobre.sal), sobre.iter);

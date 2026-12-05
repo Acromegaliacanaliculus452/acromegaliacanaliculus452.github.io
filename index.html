@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob:; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0a101c">
-<title>TSI Taller</title>
+<title>TSI TechControl</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
@@ -14,11 +14,12 @@
 </head>
 <body>
 <aside class="lateral">
-  <div class="marca"><img src="img/icon-192.png" alt=""><div><b>TSI Taller</b><span>Control de servicio técnico</span></div></div>
+  <div class="marca"><img src="img/icon-192.png" alt=""><div><b>TSI TechControl</b><span>Gestión de servicio técnico</span></div></div>
   <a class="btn" href="#/recibir">+ Recibir equipo</a>
   <nav class="nav" id="menu"></nav>
-  <div class="pie-lateral">Etapa 1 · datos guardados en este dispositivo</div>
+  <div class="pie-lateral">Etapa 2 · tus datos son tuyos</div>
 </aside>
+<div id="franja" class="franja oculto"></div>
 <main></main>
 <nav class="barra-movil" id="barra"></nav>
 <noscript>Esta aplicación necesita JavaScript.</noscript>
@@ -26,10 +27,16 @@
 <script src="vendor/jspdf.umd.min.js"></script>
 <script src="vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="js/logica.js"></script>
+<script src="js/cifrado.js"></script>
 <script src="js/db.js"></script>
 <script src="js/datos.js"></script>
 <script src="js/respaldo.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/seguridad.js"></script>
+<script src="js/nube.js"></script>
+<script src="js/vistas/seguridad.js"></script>
 <script src="js/vistas/inicio.js"></script>
 <script src="js/vistas/recepcion.js"></script>
 <script src="js/vistas/orden.js"></script>

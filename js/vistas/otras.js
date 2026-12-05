@@ -113,7 +113,8 @@
 
   vistas.ajustes = async (raiz) => {
     const [n, l] = await Promise.all([datos.negocio(), datos.local()]);
-    raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Negocio, documentos y respaldo</div></div></div>
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Seguridad, sincronización, negocio y respaldo</div></div></div>
+      <div id="t-seguridad"></div><div id="t-nube"></div>
       <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
         <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>
         <p class="sub" style="margin-top:8px">Último respaldo: ${ui.fechaHora(l.ultimoRespaldo)}</p>
@@ -131,6 +132,9 @@
       <form class="card" id="dispositivo"><h2>Este dispositivo</h2><div class="rejilla">${campo('Letra para numerar órdenes (distinta en cada equipo) *', 'letra', l.letra, 'required maxlength="2" pattern="[A-Za-z]{1,2}"')}</div>
         <p class="interno" style="margin-top:8px">La próxima orden de este dispositivo empezará por TSI-${esc(l.letra)}.</p><div class="acciones"><button class="btn sec">Guardar letra</button></div></form>`;
 
+    window.TSI.paneles.seguridad(raiz.querySelector('#t-seguridad'));
+    window.TSI.paneles.nube(raiz.querySelector('#t-nube'));
+
     const fn = raiz.querySelector('#negocio');
     fn.onsubmit = async (ev) => { ev.preventDefault(); if (!ui.valido(fn)) return; await datos.guardarNegocio(Object.assign(n, ui.leer(fn))); ui.aviso('Ajustes guardados'); };
     const fd = raiz.querySelector('#dispositivo');
@@ -142,14 +146,14 @@
       alGuardar: async (v) => {
         if (v.clave.length < 8) { ui.aviso('La clave debe tener al menos 8 caracteres.', true); return false; }
         if (v.clave !== v.clave2) { ui.aviso('Las claves no coinciden.', true); return false; }
-        ui.descargar(await window.TSI.respaldo.crear(v.clave), `TSI-Taller-${ui.hoy()}.tsitaller`);
+        ui.descargar(await window.TSI.respaldo.crear(v.clave), `TSI-TechControl-${ui.hoy()}.tsitc`);
         ui.aviso('Respaldo creado');
         window.TSI.app.pintar(true);
       }
     });
     raiz.querySelector('#importar').onclick = () => ui.ventana({
       titulo: 'Importar respaldo', boton: 'Importar y unir',
-      cuerpo: `<div class="rejilla"><div class="ancho"><label>Archivo .tsitaller *</label><input type="file" id="archivo" required></div>${campo('Clave del respaldo *', 'clave', '', 'type="password" required autocomplete="off"', 'ancho')}</div>`,
+      cuerpo: `<div class="rejilla"><div class="ancho"><label>Archivo de respaldo *</label><input type="file" id="archivo" required></div>${campo('Clave del respaldo *', 'clave', '', 'type="password" required autocomplete="off"', 'ancho')}</div>`,
       alGuardar: async (v, form) => {
         const r = await window.TSI.respaldo.importar(form.querySelector('#archivo').files[0], v.clave);
         ui.aviso(`Listo: ${r.ordenes.nuevos} órdenes nuevas, ${r.ordenes.actualizados} actualizadas, ${r.fotos} fotos.`);

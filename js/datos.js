@@ -65,12 +65,28 @@
   const orden = (i) => db.uno('ordenes', i);
   const cliente = (i) => db.uno('clientes', i);
 
-  const guardarCliente = (c) => {
+  /* Lo que se guarda ahora siempre es "más nuevo" que lo almacenado, aunque la
+     sincronización haya traído cambios o el reloj del otro equipo vaya adelantado. */
+  async function fechar(almacen, r) {
+    const guardado = await db.uno(almacen, r.id);
+    let t = ahora();
+    if (guardado && guardado.actualizado >= t) t = new Date(Date.parse(guardado.actualizado) + 1).toISOString();
+    r.actualizado = t;
+    return guardado;
+  }
+
+  function guardarCliente(c) {
     if (!c.id) { c.id = id(); c.creado = ahora(); }
-    c.actualizado = ahora();
-    return db.guardar('clientes', c);
-  };
-  const guardarOrden = (o) => { o.actualizado = ahora(); return db.guardar('ordenes', o); };
+    return db.enTurno(async () => { await fechar('clientes', c); return db.guardar('clientes', c); });
+  }
+  /* Si mientras la pantalla estaba abierta llegaron pagos o anotaciones del otro equipo, se conservan. */
+  function guardarOrden(o) {
+    return db.enTurno(async () => {
+      const guardado = await fechar('ordenes', o);
+      if (guardado) Object.assign(o, logica.unirOrden(guardado, o));
+      return db.guardar('ordenes', o);
+    });
+  }
 
   async function crearOrden(datos) {
     const l = await local();

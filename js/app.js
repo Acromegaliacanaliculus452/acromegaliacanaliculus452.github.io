@@ -36,7 +36,18 @@
 
   window.TSI.app = { pintar };
   window.addEventListener('hashchange', () => pintar(false));
-  pintar();
+
+  /* Primero el desbloqueo (si hay clave maestra) y después las pantallas. */
+  (async () => {
+    try {
+      await window.TSI.seguridad.iniciar();
+      await window.TSI.nube.cargar();
+    } catch (e) {
+      console.error(e);
+      ui.aviso('Hubo un problema al arrancar: ' + e.message, true);
+    }
+    pintar();
+  })();
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Sin modo sin conexión:', e));

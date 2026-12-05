@@ -118,7 +118,27 @@
     const eliminados = new Set([...(a.eliminados || []), ...(b.eliminados || [])]);
     const r = Object.assign({}, nueva, { eliminados: [...eliminados] });
     for (const campo of ['pagos', 'bitacora', 'historial', 'items']) r[campo] = unirListas(vieja[campo], nueva[campo], eliminados);
+    if (a.borrado || b.borrado) r.borrado = a.borrado || b.borrado; // una orden eliminada no revive
     return r;
+  }
+
+  /* Texto comparable de un dato: no importa el orden de las propiedades ni de las listas. */
+  const clave = (x) => (x && typeof x === 'object' && x.id ? String(x.id) : JSON.stringify(x));
+  function ordenar(v) {
+    if (Array.isArray(v)) return v.map(ordenar).sort((a, b) => (clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0));
+    if (v && typeof v === 'object') return Object.keys(v).sort().reduce((r, k) => { if (v[k] !== undefined) r[k] = ordenar(v[k]); return r; }, {});
+    return v;
+  }
+  const comparable = (v) => JSON.stringify(ordenar(v));
+
+  function numerosRepetidos(ordenes) {
+    const vistos = new Set(), repetidos = new Set();
+    for (const o of ordenes) {
+      if (o.borrado) continue;
+      if (vistos.has(o.numero)) repetidos.add(o.numero);
+      vistos.add(o.numero);
+    }
+    return [...repetidos];
   }
 
   function unirColeccion(locales, remotos, combinar) {
@@ -129,12 +149,12 @@
       const l = mapa.get(r.id);
       if (!l) { cambios.push(r); nuevos++; continue; }
       const res = combinar ? combinar(l, r) : masNuevo(l, r);
-      if (res !== l && JSON.stringify(res) !== JSON.stringify(l)) { cambios.push(res); actualizados++; }
+      if (res !== l && comparable(res) !== comparable(l)) { cambios.push(res); actualizados++; }
     }
     return { cambios, nuevos, actualizados };
   }
 
-  const api = { ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo };
+  const api = { ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;
