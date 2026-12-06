@@ -184,5 +184,81 @@
     return { blob: doc.output('blob'), nombre: `${nombres[tipo]}-${o.numero}.pdf` };
   }
 
-  window.TSI.pdf = { generar };
+  /* Reporte mensual: resumen del mes para guardar o enviar. d = { mes, negocio, e (estadisticaMes), g (resumenGastos), c (resumenConsultas), cerradas: [{orden, cliente}], bajos: [repuestos] } */
+  async function reporteMensual(d) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'letter' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    const n = d.negocio, e = d.e, g = d.g, c = d.c, iva = n.ivaPorcentaje;
+    let logo = null;
+    try { logo = await aDataUrl(await (await fetch('img/logo-tsi.png')).blob()); } catch (x) { /* sin logo */ }
+    const degradado = (alto, desde, a, b, pasos = 90) => {
+      for (let i = 0; i < pasos; i++) {
+        doc.setFillColor(...a.map((v, j) => Math.round(v + (b[j] - v) * i / (pasos - 1))));
+        doc.rect(W * i / pasos, desde, W / pasos + 0.3, alto, 'F');
+      }
+    };
+    degradado(31, 0, [4, 26, 34], [28, 40, 112]);
+    degradado(1.4, 31, MENTA, AZUL);
+    if (logo) doc.addImage(logo, 'PNG', M, 5, 21, 21, 'logo', 'FAST');
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+    doc.text(limpio(n.nombre), M + 26, 13);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8);
+    doc.text(limpio([n.nit && 'NIT/CC ' + n.nit, n.telefono, n.correo].filter(Boolean).join('  |  ')), M + 26, 26.5);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('REPORTE MENSUAL', W - M, 13, { align: 'right' });
+    doc.setFontSize(11); doc.text(limpio(ui.nombreMes(d.mes)), W - M, 20, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Creado ' + ui.fechaHora(datos.ahora()), W - M, 26.5, { align: 'right' });
+    let y = 38;
+    const espacio = (alto) => { if (y + alto > H - 18) { doc.addPage(); y = 18; } };
+    const seccion = (texto) => {
+      espacio(24);
+      doc.setFillColor(...MENTA); doc.rect(M, y, 2.2, 5, 'F');
+      doc.setTextColor(...PETROLEO); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+      doc.text(limpio(texto), M + 5, y + 4); y += 8;
+    };
+    const tabla = (o) => {
+      doc.autoTable(Object.assign({ startY: y, margin: { left: M, right: M, bottom: 16 }, theme: 'grid', styles: { fontSize: 8.6, cellPadding: 2.2, lineColor: [198, 218, 230], lineWidth: 0.2, textColor: PETROLEO, overflow: 'linebreak' }, headStyles: { fillColor: PETROLEO, textColor: 255 } }, o));
+      y = doc.lastAutoTable.finalY + 5;
+    };
+    const der = { halign: 'right' }, etiqueta = { fontStyle: 'bold', fillColor: SUAVE };
+    const reparto = (obj) => Object.entries(obj).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => [limpio(k), ui.pesos(v)]);
+
+    seccion('Resultado del mes');
+    tabla({ body: [
+      ['Ventas (trabajos cerrados)', ui.pesos(e.ventas)], ['Dinero recaudado', ui.pesos(e.recaudo)], ['Costo de repuestos', ui.pesos(e.costo)],
+      ['Utilidad bruta (sin IVA)', ui.pesos(e.utilidad)], ['Gastos del taller', ui.pesos(g.total)], ['UTILIDAD NETA', ui.pesos(g.utilidadNeta)],
+      ['Equipos ingresados / entregados', `${e.ingresos} / ${e.entregas}`], ['Venta promedio por trabajo cobrado', ui.pesos(e.promedio)]
+    ], columnStyles: { 0: etiqueta, 1: der } });
+
+    seccion('Consultas y cotizaciones pedidas');
+    tabla({ body: [['Clientes que contactaron', String(c.contactos)], ['Se concretaron', `${c.concretadas}${c.tasa === null ? '' : ' (' + c.tasa + '%)'}`], ['No siguieron', String(c.perdidas)], ['Pendientes', String(c.pendientes)], ['Valor concretado', ui.pesos(c.valorConcretado)]], columnStyles: { 0: etiqueta, 1: der } });
+
+    const porTipo = reparto(e.porTipo), porMetodo = reparto(e.porMetodo), porCat = reparto(g.porCategoria);
+    if (porTipo.length) { seccion('Ventas por tipo de equipo'); tabla({ head: [['Tipo', 'Ventas']], body: porTipo, columnStyles: { 1: der } }); }
+    if (porMetodo.length) { seccion('Recaudo por medio de pago'); tabla({ head: [['Medio', 'Recaudo']], body: porMetodo, columnStyles: { 1: der } }); }
+    if (porCat.length) { seccion('Gastos por tipo'); tabla({ head: [['Tipo de gasto', 'Valor']], body: porCat, columnStyles: { 1: der } }); }
+
+    seccion(`Trabajos cerrados (${d.cerradas.length})`);
+    if (d.cerradas.length) {
+      tabla({ head: [['Orden', 'Cliente', 'Equipo', 'Cerrado', 'Total']],
+        body: d.cerradas.map(({ orden, cliente }) => [orden.numero, limpio(cliente && cliente.nombre), limpio([orden.equipo.tipo, orden.equipo.marca].filter(Boolean).join(' ')), ui.fecha(orden.salida.fecha), ui.pesos(logica.totales(orden, iva).total)]),
+        columnStyles: { 3: { cellWidth: 26 }, 4: Object.assign({ cellWidth: 28 }, der) } });
+    } else parrafoVacio('No hubo trabajos cerrados en este mes.');
+    function parrafoVacio(t) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GRIS); doc.text(t, M, y + 3); y += 9; }
+
+    if (d.bajos.length) {
+      seccion('Repuestos por agotarse');
+      tabla({ head: [['Repuesto', 'Existencia', 'Avisar en']], body: d.bajos.map((r) => [limpio(r.nombre), String(r.existencia), String(Number(r.minimo) || 0)]), columnStyles: { 1: der, 2: der } });
+    }
+    const paginas = doc.getNumberOfPages();
+    for (let i = 1; i <= paginas; i++) {
+      doc.setPage(i);
+      doc.setFontSize(7); doc.setTextColor(...GRIS); doc.setFont('helvetica', 'normal');
+      doc.text(limpio([n.nombre, n.direccion, n.ciudad].filter(Boolean).join(' · ')), M, H - 8);
+      doc.text(`Reporte ${d.mes} · Página ${i} de ${paginas}`, W - M, H - 8, { align: 'right' });
+    }
+    return { blob: doc.output('blob'), nombre: `Reporte-${d.mes}.pdf` };
+  }
+
+  window.TSI.pdf = { generar, reporteMensual };
 })();

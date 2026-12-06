@@ -312,6 +312,9 @@
       <section class="card"><h2>Exportar a Excel</h2>
         <p class="sub">Un solo archivo con hojas de resumen, órdenes, conceptos, pagos, gastos, consultas, inventario y clientes. <b>No va cifrado</b>: guárdalo en un lugar seguro. No incluye claves de equipos, firmas ni fotos.</p>
         <div class="acciones"><button class="btn" id="xl-mes">Exportar ${ui.nombreMes(mes)}</button><button class="btn sec" id="xl-todo">Exportar todo el historial</button></div></section>
+      <section class="card"><h2>Reporte del mes en PDF</h2>
+        <p class="sub">Resumen de ${ui.nombreMes(mes)}: ventas, gastos, utilidad neta, consultas, trabajos cerrados y repuestos por agotarse. Para guardar o enviar por WhatsApp.</p>
+        <div class="acciones"><button class="btn" id="rep-compartir">Compartir PDF</button><button class="btn sec" id="rep-descargar">Descargar</button></div></section>
       <section class="card"><h2>Ventas de los últimos 12 meses <span class="sub">toca un mes para ver su detalle</span></h2><div class="grafica" id="grafica"></div>
         <details style="margin-top:14px"><summary class="sub">Ver como tabla</summary><div class="desliza"><table class="tabla"><thead><tr><th>Mes</th><th class="n">Entregas</th><th class="n">Ventas</th><th class="n">Recaudo</th><th class="n">Utilidad</th></tr></thead>
           <tbody>${[...serie].reverse().map((m) => `<tr><td>${ui.nombreMes(m.mes)}</td><td class="n">${m.entregas}</td><td class="n">${pesos(m.ventas)}</td><td class="n">${pesos(m.recaudo)}</td><td class="n">${pesos(m.utilidad)}</td></tr>`).join('')}</tbody></table></div></details></section>
@@ -326,6 +329,19 @@
     };
     raiz.querySelector('#xl-mes').onclick = () => exportar(true);
     raiz.querySelector('#xl-todo').onclick = () => exportar(false);
+    const reporte = async (compartir) => {
+      const [consultas, inventario] = await Promise.all([datos.consultas(), datos.inventario()]);
+      const { blob, nombre } = await window.TSI.pdf.reporteMensual({ mes, negocio, e, g, c: logica.resumenConsultas(consultas, mes),
+        cerradas: e.cerradas.map((orden) => ({ orden, cliente: clientes.get(orden.clienteId) })), bajos: inventario.filter((r) => r.bajo) });
+      const archivo = new File([blob], nombre, { type: 'application/pdf' });
+      if (compartir && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+        try { await navigator.share({ files: [archivo], title: nombre }); return; } catch (x) { if (x.name === 'AbortError') return; }
+      }
+      ui.descargar(blob, nombre);
+      ui.aviso(compartir ? 'Este equipo no permite compartir directo: PDF descargado.' : 'PDF descargado');
+    };
+    raiz.querySelector('#rep-compartir').onclick = () => reporte(true);
+    raiz.querySelector('#rep-descargar').onclick = () => reporte(false);
     const ir = (m) => location.replace('#/estadisticas/' + m);
     raiz.querySelector('#mes').onchange = (ev) => { if (ev.target.value) ir(ev.target.value); };
     grafica(raiz.querySelector('#grafica'), serie, mes, ir);
