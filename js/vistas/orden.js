@@ -25,7 +25,7 @@
 
     raiz.innerHTML = `
       <div class="cabecera"><div><div class="sub"><a href="#/ordenes">Órdenes</a> / ${esc(o.numero)}</div><h1>${esc(ui.equipoTexto(o))}</h1>
-        <div class="sub">${esc(cliente.nombre)}${cliente.telefono ? ' · ' + esc(cliente.telefono) : ''}</div></div>
+        <div class="sub"><a href="#/cliente/${esc(o.clienteId)}">${esc(cliente.nombre)}</a>${cliente.telefono ? ' · ' + esc(cliente.telefono) : ''}</div></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${ui.chip(o.estado)}${wa ? `<a class="btn sec mini" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div></div>
       <nav class="pestanas">${PESTANAS.map(([v, n]) => `<button data-p="${v}" class="${v === actual ? 'activo' : ''}">${n}</button>`).join('')}</nav>
       <div id="cuerpo"></div>`;
@@ -84,10 +84,16 @@
           cuerpo: `<div class="rejilla">${selector('Tipo', 'tipo', datos.TIPOS, o.equipo.tipo)}${campo('Marca *', 'marca', o.equipo.marca, 'required')}${campo('Modelo', 'modelo', o.equipo.modelo)}
             ${campo('Serie', 'serie', o.equipo.serie)}${campo('Color', 'color', o.equipo.color)}${campo('Clave o PIN', 'clave', o.equipo.clave)}
             ${campo('Entrega estimada', 'fechaPromesa', o.ingreso.fechaPromesa, 'type="date"')}${campo('Técnico', 'tecnico', o.tecnico)}
-            ${area('Falla / solicitud *', 'falla', o.ingreso.falla, 'required')}${area('Observaciones de ingreso', 'observaciones', o.ingreso.observaciones)}</div>`,
+            ${selector('¿Enciende?', 'enciende', ['Sí', 'No', 'No se pudo probar'], o.ingreso.enciende)}
+            ${selector('Respaldo de información', 'respaldoInfo', ['No requiere', 'Sí, el cliente lo solicita', 'El cliente ya tiene respaldo'], o.ingreso.respaldoInfo)}
+            <div class="ancho"><label>Estado físico observado</label>${casillas('estadoFisico', datos.ESTADO_FISICO, o.ingreso.estadoFisico)}</div>
+            <div class="ancho"><label>Accesorios que entregó</label>${casillas('accesorios', datos.ACCESORIOS, o.ingreso.accesorios)}</div>
+            ${area('Falla / solicitud *', 'falla', o.ingreso.falla, 'required')}${area('Observaciones de ingreso', 'observaciones', o.ingreso.observaciones)}</div>
+            <p class="interno" style="margin-top:8px">Los datos del cliente se cambian en su ficha; los pagos, en Costos y pagos; las fotos, en Evidencias.</p>`,
           alGuardar: async (v) => {
             for (const k of ['tipo', 'marca', 'modelo', 'serie', 'color', 'clave']) o.equipo[k] = v[k];
-            for (const k of ['fechaPromesa', 'falla', 'observaciones']) o.ingreso[k] = v[k];
+            for (const k of ['fechaPromesa', 'falla', 'observaciones', 'enciende', 'respaldoInfo']) o.ingreso[k] = v[k];
+            o.ingreso.estadoFisico = v.estadoFisico || []; o.ingreso.accesorios = v.accesorios || [];
             o.tecnico = v.tecnico;
             await guardar('Datos actualizados');
           }
@@ -96,11 +102,17 @@
 
       async diagnostico() {
         const d = o.diagnostico || {};
+        const cat = window.TSI.catalogo.para(o.equipo.tipo);
+        /* Diagnósticos hechos antes de las listas: su texto completo pasa al campo "otros". */
+        const antiguo = (campoTexto, sel) => (d[sel] ? undefined : d[campoTexto]);
         let fotos = [];
-        cuerpo.innerHTML = `<form class="card"><h2>Diagnóstico técnico</h2><div class="rejilla">
-          ${area('Hallazgos y pruebas realizadas *', 'hallazgos', d.hallazgos, 'required rows="4"')}
-          ${area('Causa de la falla', 'causa', d.causa)}
-          ${area('Solución recomendada', 'recomendacion', d.recomendacion)}</div>
+        cuerpo.innerHTML = `<form class="card"><h2>Diagnóstico técnico <span class="sub">${esc(o.equipo.tipo || '')} · marca lo que aplique</span></h2><div class="rejilla">
+          <div class="ancho"><label>Qué se encontró *</label>${casillas('hallazgosSel', cat.hallazgos, d.hallazgosSel || [])}</div>
+          ${area('Otros hallazgos o pruebas (opcional)', 'hallazgosExtra', d.hallazgosExtra !== undefined ? d.hallazgosExtra : antiguo('hallazgos', 'hallazgosSel'), 'rows="2"')}
+          ${selector('Causa más probable', 'causaSel', [['', '— Elegir —'], ...cat.causas], d.causaSel || '', 'ancho')}
+          ${area('Otra causa o detalle (opcional)', 'causaExtra', d.causaExtra !== undefined ? d.causaExtra : antiguo('causa', 'causaSel'), 'rows="2"')}
+          <div class="ancho"><label>Solución recomendada</label>${casillas('recomSel', cat.soluciones, d.recomSel || [])}</div>
+          ${area('Otra recomendación (opcional)', 'recomExtra', d.recomExtra !== undefined ? d.recomExtra : antiguo('recomendacion', 'recomSel'), 'rows="2"')}</div>
           ${d.fecha ? `<p class="interno" style="margin-top:10px">Último registro: ${fechaHora(d.fecha)}</p>` : ''}
           <div class="acciones"><button class="btn">Guardar diagnóstico</button></div></form>
           <section class="card"><h2>Fotos del daño</h2><p class="sub">Salen en la cotización que le envías al cliente.</p><div id="fotos-dano"></div></section>`;
@@ -115,21 +127,29 @@
         f.onsubmit = async (ev) => {
           ev.preventDefault();
           if (!ui.valido(f)) return;
-          o.diagnostico = Object.assign(ui.leer(f), { fecha: datos.ahora() });
+          const v = ui.leer(f), C = window.TSI.catalogo;
+          const hallazgos = C.componer(v.hallazgosSel, v.hallazgosExtra);
+          if (!hallazgos) return ui.aviso('Marca al menos un hallazgo o escribe uno.', true);
+          o.diagnostico = Object.assign(v, {
+            hallazgos, causa: C.componer(v.causaSel ? [v.causaSel] : [], v.causaExtra, '. '), recomendacion: C.componer(v.recomSel, v.recomExtra), fecha: datos.ahora()
+          });
           if (o.estado === 'recibido') datos.cambiarEstado(o, 'diagnostico', 'Diagnóstico registrado');
           await guardar('Diagnóstico guardado');
         };
       },
 
       trabajo() {
-        cuerpo.innerHTML = `<form class="card"><h2>Bitácora de trabajo</h2>${area('¿Qué se hizo?', 'texto', '', 'required placeholder="Ej: limpieza interna, cambio de pasta térmica, instalación de batería nueva…"')}
+        const cat = window.TSI.catalogo.para(o.equipo.tipo);
+        cuerpo.innerHTML = `<form class="card"><h2>Bitácora de trabajo</h2><label>¿Qué se hizo? Marca lo que aplique</label>${casillas('hecho', cat.trabajos)}
+          ${area('Otro trabajo o detalle (opcional)', 'texto', '', 'rows="2"')}
           <div class="acciones"><button class="btn">Agregar a la bitácora</button></div></form>
           <section class="card"><ul class="linea">${[...o.bitacora].reverse().map((b) => `<li><div class="sub">${fechaHora(b.fecha)} · ${esc(b.tecnico || '')} <button class="btn peligro mini" data-q="${esc(b.id)}">Quitar</button></div><p>${esc(b.texto)}</p></li>`).join('') || '<li><p class="sub">Aún no hay anotaciones.</p></li>'}</ul></section>`;
         const f = cuerpo.querySelector('form');
         f.onsubmit = async (ev) => {
           ev.preventDefault();
-          if (!ui.valido(f)) return;
-          o.bitacora.push({ id: datos.id(), fecha: datos.ahora(), tecnico: o.tecnico, texto: ui.leer(f).texto });
+          const v = ui.leer(f), texto = window.TSI.catalogo.componer(v.hecho, v.texto);
+          if (!texto) return ui.aviso('Marca lo que se hizo o escríbelo.', true);
+          o.bitacora.push({ id: datos.id(), fecha: datos.ahora(), tecnico: o.tecnico, texto });
           await guardar('Anotado');
         };
         al('[data-q]', async (b) => {
@@ -152,14 +172,14 @@
                 const r = inv.find((x) => x.id === sel.value);
                 if (!r) return;
                 form.elements.tipo.value = 'repuesto'; form.elements.descripcion.value = r.nombre;
-                form.elements.precio.value = r.precio || ''; form.elements.costo.value = r.costo || '';
+                form.elements.precio.value = ui.formatoDinero(r.precio); form.elements.costo.value = ui.formatoDinero(r.costo);
               };
             },
             cuerpo: `<div class="rejilla">${inv.length ? selector('Repuesto del inventario (se descuenta solo)', 'repuestoId', [['', '— No es del inventario —'], ...inv.map((r) => [r.id, `${r.nombre} (quedan ${r.existencia})`])], i.repuestoId || '', 'ancho') : ''}
               ${selector('Tipo', 'tipo', Object.entries(datos.TIPOS_ITEM), i.tipo)}${campo('Cantidad *', 'cantidad', i.cantidad, 'type="number" min="0.5" step="0.5" required')}
               ${campo('Descripción *', 'descripcion', i.descripcion, 'required placeholder="Ej: Batería Lenovo L19C3PF0"', 'ancho')}
-              ${campo('Precio al cliente (unidad) *', 'precio', i.precio || '', 'type="number" min="0" step="1" required inputmode="numeric"')}
-              ${campo('Mi costo (unidad)', 'costo', i.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}</div>
+              ${ui.campoDinero('Precio al cliente (unidad) *', 'precio', i.precio, 'required')}
+              ${ui.campoDinero('Mi costo (unidad)', 'costo', i.costo)}</div>
               <p class="interno" style="margin-top:10px">"Mi costo" es privado: sirve para calcular tu utilidad y nunca sale en los documentos.</p>`,
             alGuardar: async (v) => {
               const r = v.repuestoId && inv.find((x) => x.id === v.repuestoId);
@@ -184,7 +204,7 @@
               <div class="interno"><span>Utilidad estimada (privado)</span><span>${pesos(t.utilidad)}</span></div></div></section>
           <div class="dos">
           <section class="card"><h2>Cotización <span class="chip">${esc({ borrador: 'Borrador', enviada: 'Enviada', aprobada: 'Aprobada', rechazada: 'Rechazada' }[cot.estado])}</span></h2>
-            <form id="cot"><div class="rejilla">${campo('Descuento ($)', 'descuento', cot.descuento || '', 'type="number" min="0" step="1" inputmode="numeric"')}
+            <form id="cot"><div class="rejilla">${ui.campoDinero('Descuento ($)', 'descuento', cot.descuento)}
               ${campo('Validez (días)', 'validezDias', cot.validezDias || negocio.validezDias, 'type="number" min="1" step="1"')}
               <div class="ancho"><label class="check"><input type="checkbox" name="aplicaIva" ${cot.aplicaIva ? 'checked' : ''}> Cobrar IVA (${iva}%) sobre estos precios</label></div>
               ${area('Nota para el cliente', 'nota', cot.nota)}</div>
@@ -245,7 +265,7 @@
         al('[data-cot]', (b) => (b.dataset.cot === 'enviada' ? guardarCot('enviada', { medio: '', texto: '' }) : registrarRespuesta(b.dataset.cot)));
         al('#pagar', () => ui.ventana({
           titulo: 'Registrar pago',
-          cuerpo: `<div class="rejilla">${campo('Valor ($) *', 'monto', t.saldo > 0 ? t.saldo : '', 'type="number" min="1" step="1" required inputmode="numeric"')}${selector('Medio', 'metodo', datos.METODOS, 'Efectivo')}${campo('Nota', 'nota', '', '', 'ancho')}</div>`,
+          cuerpo: `<div class="rejilla">${ui.campoDinero('Valor ($) *', 'monto', t.saldo > 0 ? t.saldo : '', 'required')}${selector('Medio', 'metodo', datos.METODOS, 'Efectivo')}${campo('Nota', 'nota', '', '', 'ancho')}</div>`,
           alGuardar: async (v) => { o.pagos.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, v)); await guardar('Pago registrado'); }
         }));
         al('[data-anular]', (b) => ui.ventana({
@@ -325,7 +345,7 @@
           <div class="ancho"><label>Evidencias de cómo se entrega</label><div id="ev"></div></div>
           ${campo('Nombre de quien recibe *', 'recibe', cliente.nombre, 'required')}
           ${campo('Cédula de quien recibe', 'recibeDoc', cliente.documento)}
-          ${campo(`Pago al entregar ($) — saldo ${pesos(t.saldo)}`, 'pago', t.saldo > 0 ? t.saldo : '', 'type="number" min="0" step="1" inputmode="numeric"')}
+          ${ui.campoDinero(`Pago al entregar ($) — saldo ${pesos(t.saldo)}`, 'pago', t.saldo > 0 ? t.saldo : '')}
           ${selector('Medio de pago', 'metodo', datos.METODOS, 'Efectivo')}
           <div class="ancho">${ui.htmlFirma('firma-salida', 'Firma de quien recibe')}</div></div>
           <div class="acciones"><button class="btn ok">Confirmar entrega</button></div></form>`;
@@ -337,7 +357,7 @@
         });
         const firma = ui.activarFirma(cuerpo, 'firma-salida');
         const selResultado = f.elements.resultado;
-        const ajustarPago = () => { const s = logica.totales(Object.assign({}, o, { estado: selResultado.value }), iva).saldo; f.elements.pago.value = s > 0 ? s : ''; f.elements.pago.closest('div').querySelector('label').textContent = `Pago al entregar ($) — saldo ${pesos(s)}`; };
+        const ajustarPago = () => { const s = logica.totales(Object.assign({}, o, { estado: selResultado.value }), iva).saldo; f.elements.pago.value = ui.formatoDinero(s > 0 ? s : ''); f.elements.pago.closest('div').querySelector('label').textContent = `Pago al entregar ($) — saldo ${pesos(s)}`; };
         selResultado.onchange = ajustarPago;
         ajustarPago();
         f.onsubmit = async (ev) => {

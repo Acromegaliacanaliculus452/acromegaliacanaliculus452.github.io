@@ -36,7 +36,7 @@
     cuerpo: `<div class="rejilla">${campo('Nombre o empresa *', 'nombre', c.nombre, 'required', 'ancho')}${campo('Celular / WhatsApp', 'telefono', c.telefono, 'inputmode="tel"')}
       ${campo('Qué pidió o qué equipo es *', 'asunto', c.asunto, 'required', 'ancho')}
       ${ui.selector('Por dónde llegó', 'canal', CANALES, c.canal || 'WhatsApp')}${campo('Fecha', 'fecha', c.fecha || ui.hoy(), 'type="date"')}
-      ${campo('Valor cotizado aproximado', 'valor', c.valor || '', 'type="number" min="0" inputmode="numeric"')}
+      ${ui.campoDinero('Valor cotizado aproximado', 'valor', c.valor)}
       ${ui.selector('Cómo va', 'estado', logica.ESTADOS_CONSULTA.map((e) => [e.id, e.nombre]), c.estado || 'pendiente')}
       ${area('Notas (por ejemplo, por qué no siguió)', 'nota', c.nota)}</div>`,
     alGuardar: async (v) => { const g = await datos.guardarConsulta(Object.assign(c, v, { valor: Number(v.valor) || 0 })); ui.aviso('Consulta guardada'); alListo(g); }
@@ -86,7 +86,7 @@
   /* Gastos del taller y utilidad neta del mes. */
   const formGasto = (g, alListo) => ui.ventana({
     titulo: g.id ? 'Editar gasto' : 'Gasto nuevo',
-    cuerpo: `<div class="rejilla">${campo('En qué se gastó *', 'concepto', g.concepto, 'required', 'ancho')}${campo('Valor ($) *', 'monto', g.monto || '', 'type="number" min="1" step="1" required inputmode="numeric"')}
+    cuerpo: `<div class="rejilla">${campo('En qué se gastó *', 'concepto', g.concepto, 'required', 'ancho')}${ui.campoDinero('Valor ($) *', 'monto', g.monto, 'required')}
       ${campo('Fecha', 'fecha', g.fecha || ui.hoy(), 'type="date" required')}${ui.selector('Tipo de gasto', 'categoria', datos.CATEGORIAS_GASTO, g.categoria || 'Otro', 'ancho')}
       ${area('Nota', 'nota', g.nota)}</div>
       <p class="interno" style="margin-top:8px">Los repuestos de una orden ya se descuentan en esa orden ("Mi costo"); aquí van los gastos generales del taller.</p>`,
@@ -131,7 +131,7 @@
   const formRepuesto = (r, alListo) => ui.ventana({
     titulo: r.id ? 'Editar repuesto' : 'Repuesto nuevo',
     cuerpo: `<div class="rejilla">${campo('Nombre del repuesto *', 'nombre', r.nombre, 'required placeholder="Ej: Batería Lenovo L19C3PF0"', 'ancho')}
-      ${campo('Mi costo (unidad)', 'costo', r.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}${campo('Precio al cliente (unidad)', 'precio', r.precio || '', 'type="number" min="0" step="1" inputmode="numeric"')}
+      ${ui.campoDinero('Mi costo (unidad)', 'costo', r.costo)}${ui.campoDinero('Precio al cliente (unidad)', 'precio', r.precio)}
       ${campo('Avisar cuando queden', 'minimo', r.minimo || '', 'type="number" min="0" step="1" inputmode="numeric" placeholder="Ej: 2"')}
       ${r.id ? '' : campo('Cuántos tienes hoy', 'inicial', '', 'type="number" min="0" step="1" inputmode="numeric"')}</div>`,
     alGuardar: async (v) => {
@@ -144,7 +144,7 @@
   });
   const formEntrada = (r, alListo) => ui.ventana({
     titulo: 'Entrada: ' + r.nombre,
-    cuerpo: `<div class="rejilla">${campo('Cantidad que llegó *', 'cantidad', '', 'type="number" step="1" required inputmode="numeric"')}${campo('Costo por unidad', 'costo', r.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}
+    cuerpo: `<div class="rejilla">${campo('Cantidad que llegó *', 'cantidad', '', 'type="number" step="1" required inputmode="numeric"')}${ui.campoDinero('Costo por unidad', 'costo', r.costo)}
       ${campo('Fecha', 'fecha', ui.hoy(), 'type="date" required')}${campo('Nota', 'nota', '', 'placeholder="Ej: compra a proveedor"')}</div>
       <p class="interno" style="margin-top:8px">Para corregir un error de conteo, escribe la cantidad en negativo (por ejemplo -1).</p>`,
     alGuardar: async (v) => {

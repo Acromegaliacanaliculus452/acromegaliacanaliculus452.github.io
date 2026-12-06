@@ -1,9 +1,9 @@
 /* Modo sin conexión. Primero intenta la red (para recibir cambios); sin red usa la copia.
    Al cambiar la lista de archivos, subir CACHE_NAME. */
-const CACHE_NAME = 'tsi-techcontrol-v15';
+const CACHE_NAME = 'tsi-techcontrol-v16';
 const ASSETS = [
   './', 'index.html', 'manifest.json', 'css/estilos.css', 'css/futuro.css',
-  'js/logica.js', 'js/cifrado.js', 'js/db.js', 'js/datos.js', 'js/respaldo.js', 'js/ui.js', 'js/pdf.js', 'js/app.js',
+  'js/logica.js', 'js/catalogo.js', 'js/cifrado.js', 'js/db.js', 'js/datos.js', 'js/respaldo.js', 'js/ui.js', 'js/pdf.js', 'js/app.js',
   'js/sync.js', 'js/drive.js', 'js/seguridad.js', 'js/nube.js', 'js/vistas/seguridad.js',
   'js/vistas/inicio.js', 'js/vistas/recepcion.js', 'js/vistas/orden.js', 'js/vistas/otras.js',
   'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js',

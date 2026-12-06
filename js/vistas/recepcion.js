@@ -31,7 +31,8 @@
           ${campo('Número de serie', 'serie')}
           ${campo('Color', 'color')}
           ${campo('Clave o PIN del equipo', 'clave', '', 'placeholder="Solo si el cliente la autoriza"')}
-          ${area('Falla reportada o trabajo solicitado *', 'falla', '', 'required placeholder="Ej: mantenimiento general y cambio de batería"')}
+          <div class="ancho"><label>Falla reportada o trabajo solicitado * <span class="sub">(marca lo que aplique)</span></label><div id="fallas"></div></div>
+          ${area('Otra falla o detalle del cliente (opcional)', 'fallaExtra', '', 'rows="2" placeholder="Solo si no está en la lista"')}
           </div><p class="interno" style="margin-top:10px">La clave no sale en ningún documento y se borra automáticamente al entregar el equipo.</p></section>
 
         <section class="card oculto" data-paso="2"><h2>¿Cómo llega?</h2><div class="rejilla">
@@ -46,7 +47,7 @@
         <section class="card oculto" data-paso="3"><h2>Compromiso y firma</h2><div class="rejilla">
           ${selector('Técnico responsable', 'tecnico', tecnicos.length ? tecnicos : ['Técnico'], tecnicos[0])}
           ${campo('Fecha estimada de entrega', 'fechaPromesa', '', `type="date" min="${ui.hoy()}"`)}
-          ${campo('Abono recibido ($)', 'abono', '', 'type="number" min="0" step="1000" inputmode="numeric"')}
+          ${ui.campoDinero('Abono recibido ($)', 'abono')}
           ${selector('Medio del abono', 'metodo', datos.METODOS, 'Efectivo')}
           <div class="ancho"><label class="check"><input type="checkbox" name="autoriza"> El cliente leyó las condiciones de recepción y autoriza el tratamiento de sus datos para este servicio.</label>
             <details style="margin-top:10px"><summary class="sub">Ver condiciones</summary><p class="sub" style="white-space:pre-wrap">${esc(negocio.condicionesIngreso.replace('{dias}', negocio.diasAbandono))}</p></details></div>
@@ -69,6 +70,10 @@
       alQuitar: (_, n) => fotos.splice(n, 1)
     });
     const firma = ui.activarFirma(raiz, 'firma-ingreso');
+    /* Las fallas más comunes cambian según el tipo de equipo. */
+    const pintarFallas = () => { raiz.querySelector('#fallas').innerHTML = ui.casillas('fallaSel', window.TSI.catalogo.para(form.elements.tipo.value).fallas); };
+    form.elements.tipo.onchange = pintarFallas;
+    pintarFallas();
 
     const mostrar = () => {
       secciones.forEach((s, i) => s.classList.toggle('oculto', i !== paso));
@@ -84,6 +89,7 @@
     form.onsubmit = async (ev) => {
       ev.preventDefault();
       if (guardando || !ui.valido(secciones[paso])) return;
+      if (paso === 1) { const f = ui.leer(form); if (!window.TSI.catalogo.componer(f.fallaSel, f.fallaExtra)) return ui.aviso('Marca la falla o escribe qué se pidió.', true); }
       if (paso < PASOS.length - 1) { paso++; mostrar(); return; }
       const v = ui.leer(form);
       if (!v.autoriza) return ui.aviso('Falta la autorización del cliente.', true);
@@ -99,7 +105,7 @@
           tecnico: v.tecnico,
           equipo: { tipo: v.tipo, marca: v.marca, modelo: v.modelo, serie: v.serie, color: v.color, clave: v.clave },
           ingreso: {
-            fecha: t, falla: v.falla, enciende: v.enciende, respaldoInfo: v.respaldoInfo, estadoFisico: v.estadoFisico || [],
+            fecha: t, falla: window.TSI.catalogo.componer(v.fallaSel, v.fallaExtra, '. '), enciende: v.enciende, respaldoInfo: v.respaldoInfo, estadoFisico: v.estadoFisico || [],
             accesorios: v.accesorios || [], observaciones: v.observaciones, fechaPromesa: v.fechaPromesa, autoriza: true, firma: firma.valor()
           },
           pagos: v.abono > 0 ? [{ id: datos.id(), fecha: t, monto: v.abono, metodo: v.metodo, nota: 'Abono al ingreso' }] : []

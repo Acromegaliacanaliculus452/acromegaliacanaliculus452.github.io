@@ -97,6 +97,7 @@
         if (el.checked) r[k].push(el.value);
       } else if (el.type === 'checkbox') r[el.name] = el.checked;
       else if (el.type === 'radio') { if (el.checked) r[el.name] = el.value; }
+      else if (el.dataset.dinero !== undefined) r[el.name] = Number(el.value.replace(/\D/g, '')) || 0;
       else if (el.type === 'number') r[el.name] = el.value === '' ? 0 : Number(el.value);
       else if (el.type !== 'file') r[el.name] = el.value.trim();
     }
@@ -118,6 +119,19 @@
     const el = document.activeElement;
     if (el && el.matches('input[data-clave]')) e.preventDefault();
   }));
+  /* Valores en pesos: siempre con separador de miles (85.000) mientras se escribe y al mostrarlos. */
+  const formatoDinero = (v) => { const n = Number(String(v === undefined || v === null ? '' : v).replace(/\D/g, '')); return n ? n.toLocaleString('es-CO') : ''; };
+  const campoDinero = (etiqueta, nombre, valor = '', extra = '', clase = '') =>
+    campo(etiqueta, nombre, formatoDinero(valor), `data-dinero inputmode="numeric" autocomplete="off" ${extra}`, clase);
+  document.addEventListener('input', (ev) => {
+    const el = ev.target;
+    if (!el.dataset || el.dataset.dinero === undefined) return;
+    const digitosAntes = el.value.slice(0, el.selectionStart).replace(/\D/g, '').length;
+    el.value = formatoDinero(el.value);
+    let pos = 0, vistos = 0;
+    while (pos < el.value.length && vistos < digitosAntes) { if (/\d/.test(el.value[pos])) vistos++; pos++; }
+    try { el.setSelectionRange(pos, pos); } catch (e) { /* sin cursor */ }
+  });
   const area = (etiqueta, nombre, valor = '', extra = '', clase = 'ancho') =>
     `<div class="${clase}"><label for="f-${nombre}">${etiqueta}</label><textarea id="f-${nombre}" name="${nombre}" ${extra}>${esc(valor)}</textarea></div>`;
   const selector = (etiqueta, nombre, opciones, valor, clase = '') =>
@@ -226,7 +240,7 @@
 
   window.TSI.ui = {
     esc, pesos, fecha, fechaHora, hoy, nombreMes, equipoTexto, icono, chip, filaOrden, aviso, ventana, confirmar,
-    valido, leer, campo, tipoClave, area, selector, casillas, evidencias, urlDe, liberarUrls, visor, htmlFirma, activarFirma, enlaceWhatsApp, descargar
+    valido, leer, campo, campoDinero, formatoDinero, tipoClave, area, selector, casillas, evidencias, urlDe, liberarUrls, visor, htmlFirma, activarFirma, enlaceWhatsApp, descargar
   };
   window.TSI.vistas = {};
 })();
