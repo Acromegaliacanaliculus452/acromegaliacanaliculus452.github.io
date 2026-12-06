@@ -141,18 +141,31 @@
 
       costos() {
         const cot = o.cotizacion;
-        const editarItem = (item) => {
+        const editarItem = async (item) => {
           const i = item || { tipo: 'mano', cantidad: 1, descripcion: '', costo: 0, precio: 0 };
+          const inv = await datos.inventario();
           ui.ventana({
             titulo: item ? 'Editar concepto' : 'Agregar concepto',
-            cuerpo: `<div class="rejilla">${selector('Tipo', 'tipo', Object.entries(datos.TIPOS_ITEM), i.tipo)}${campo('Cantidad *', 'cantidad', i.cantidad, 'type="number" min="0.5" step="0.5" required')}
+            alAbrir: (form) => {
+              const sel = form.elements.repuestoId;
+              if (sel) sel.onchange = () => {
+                const r = inv.find((x) => x.id === sel.value);
+                if (!r) return;
+                form.elements.tipo.value = 'repuesto'; form.elements.descripcion.value = r.nombre;
+                form.elements.precio.value = r.precio || ''; form.elements.costo.value = r.costo || '';
+              };
+            },
+            cuerpo: `<div class="rejilla">${inv.length ? selector('Repuesto del inventario (se descuenta solo)', 'repuestoId', [['', '— No es del inventario —'], ...inv.map((r) => [r.id, `${r.nombre} (quedan ${r.existencia})`])], i.repuestoId || '', 'ancho') : ''}
+              ${selector('Tipo', 'tipo', Object.entries(datos.TIPOS_ITEM), i.tipo)}${campo('Cantidad *', 'cantidad', i.cantidad, 'type="number" min="0.5" step="0.5" required')}
               ${campo('Descripción *', 'descripcion', i.descripcion, 'required placeholder="Ej: Batería Lenovo L19C3PF0"', 'ancho')}
               ${campo('Precio al cliente (unidad) *', 'precio', i.precio || '', 'type="number" min="0" step="1" required inputmode="numeric"')}
               ${campo('Mi costo (unidad)', 'costo', i.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}</div>
               <p class="interno" style="margin-top:10px">"Mi costo" es privado: sirve para calcular tu utilidad y nunca sale en los documentos.</p>`,
             alGuardar: async (v) => {
+              const r = v.repuestoId && inv.find((x) => x.id === v.repuestoId);
+              const disponible = r ? r.existencia + (item && item.repuestoId === r.id ? Number(item.cantidad) || 0 : 0) : Infinity;
               if (item) Object.assign(item, v); else o.items.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, v));
-              await guardar('Concepto guardado');
+              await guardar(r && Number(v.cantidad) > disponible ? `Guardado. Ojo: en el inventario solo había ${disponible} de ${r.nombre}.` : 'Concepto guardado');
             }
           });
         };

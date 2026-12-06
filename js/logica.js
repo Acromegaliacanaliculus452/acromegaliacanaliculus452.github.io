@@ -1,7 +1,7 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
   /* Se ve en Más (Ajustes). Al publicar: subir este número junto con CACHE_NAME en sw.js. */
-  const VERSION = { numero: 14, fecha: '2026-12-05' };
+  const VERSION = { numero: 15, fecha: '2026-12-05' };
 
   const ESTADOS = [
     { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
@@ -257,7 +257,34 @@
     return r;
   }
 
-  const api = { resumenGastos, ESTADOS_CONSULTA, resumenConsultas, VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
+  /* Inventario: la existencia no se guarda, se calcula = compras (entradas) menos lo usado en órdenes.
+     Así dos equipos nunca se pisan y, si se quita el concepto de una orden, el repuesto vuelve solo. */
+  function existencias(repuestos, compras, ordenes) {
+    const vivas = ordenes.filter((o) => !o.borrado);
+    return repuestos.filter((r) => !r.borrado).map((r) => {
+      const movimientos = [];
+      let entradas = 0, usado = 0;
+      for (const c of compras) {
+        if (c.borrado || c.repuestoId !== r.id) continue;
+        const n = Number(c.cantidad) || 0;
+        entradas += n;
+        movimientos.push({ fecha: c.fecha || c.creado || '', tipo: 'entrada', cantidad: n, nota: c.nota || '' });
+      }
+      for (const o of vivas) {
+        for (const i of o.items || []) {
+          if (i.repuestoId !== r.id) continue;
+          const n = Number(i.cantidad) || 0;
+          usado += n;
+          movimientos.push({ fecha: i.fecha || o.creado || '', tipo: 'uso', cantidad: -n, nota: o.numero, ordenId: o.id });
+        }
+      }
+      movimientos.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+      const existencia = entradas - usado, minimo = Number(r.minimo) || 0;
+      return Object.assign({}, r, { entradas, usado, existencia, movimientos, bajo: minimo > 0 && existencia <= minimo, valor: Math.max(0, existencia) * (Number(r.costo) || 0) });
+    });
+  }
+
+  const api = { existencias, resumenGastos, ESTADOS_CONSULTA, resumenConsultas, VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;

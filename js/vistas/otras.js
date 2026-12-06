@@ -127,6 +127,70 @@
     raiz.querySelector('#nuevo').onclick = () => formGasto({}, () => window.TSI.app.pintar(true));
   };
 
+  /* Inventario de repuestos: la existencia se calcula (entradas menos lo usado en órdenes). */
+  const formRepuesto = (r, alListo) => ui.ventana({
+    titulo: r.id ? 'Editar repuesto' : 'Repuesto nuevo',
+    cuerpo: `<div class="rejilla">${campo('Nombre del repuesto *', 'nombre', r.nombre, 'required placeholder="Ej: Batería Lenovo L19C3PF0"', 'ancho')}
+      ${campo('Mi costo (unidad)', 'costo', r.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}${campo('Precio al cliente (unidad)', 'precio', r.precio || '', 'type="number" min="0" step="1" inputmode="numeric"')}
+      ${campo('Avisar cuando queden', 'minimo', r.minimo || '', 'type="number" min="0" step="1" inputmode="numeric" placeholder="Ej: 2"')}
+      ${r.id ? '' : campo('Cuántos tienes hoy', 'inicial', '', 'type="number" min="0" step="1" inputmode="numeric"')}</div>`,
+    alGuardar: async (v) => {
+      const inicial = Number(v.inicial) || 0;
+      delete v.inicial;
+      const g = await datos.guardarRepuesto(Object.assign(r, v, { costo: Number(v.costo) || 0, precio: Number(v.precio) || 0, minimo: Number(v.minimo) || 0 }));
+      if (inicial > 0) await datos.guardarCompra({ repuestoId: g.id, cantidad: inicial, costo: g.costo, fecha: ui.hoy(), nota: 'Existencia inicial' });
+      ui.aviso('Repuesto guardado'); alListo();
+    }
+  });
+  const formEntrada = (r, alListo) => ui.ventana({
+    titulo: 'Entrada: ' + r.nombre,
+    cuerpo: `<div class="rejilla">${campo('Cantidad que llegó *', 'cantidad', '', 'type="number" step="1" required inputmode="numeric"')}${campo('Costo por unidad', 'costo', r.costo || '', 'type="number" min="0" step="1" inputmode="numeric"')}
+      ${campo('Fecha', 'fecha', ui.hoy(), 'type="date" required')}${campo('Nota', 'nota', '', 'placeholder="Ej: compra a proveedor"')}</div>
+      <p class="interno" style="margin-top:8px">Para corregir un error de conteo, escribe la cantidad en negativo (por ejemplo -1).</p>`,
+    alGuardar: async (v) => {
+      const n = Number(v.cantidad);
+      if (!n) { ui.aviso('La cantidad no puede ser cero.', true); return false; }
+      await datos.guardarCompra({ repuestoId: r.id, cantidad: n, costo: Number(v.costo) || 0, fecha: v.fecha, nota: v.nota });
+      if (n > 0 && Number(v.costo) > 0 && Number(v.costo) !== r.costo) await datos.guardarRepuesto(Object.assign(r, { costo: Number(v.costo) }));
+      ui.aviso('Entrada guardada'); alListo();
+    }
+  });
+
+  vistas.inventario = async (raiz) => {
+    const lista = await datos.inventario();
+    const valor = lista.reduce((s, r) => s + r.valor, 0), bajos = lista.filter((r) => r.bajo).length;
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Inventario</h1><div class="sub">${lista.length} repuesto(s) · se descuenta solo al usarlos en una orden</div></div><button class="btn" id="nuevo">Repuesto nuevo</button></div>
+      <div class="kpis"><div class="kpi"><small>Repuestos</small><strong>${lista.length}</strong><em>en el catálogo</em></div>
+        <div class="kpi"><small>Por agotarse</small><strong style="${bajos ? 'color:#ffd166' : ''}">${bajos}</strong><em>en o bajo el mínimo</em></div>
+        <div class="kpi"><small>Valor del inventario</small><strong>${pesos(valor)}</strong><em>a tu costo</em></div></div>
+      <div class="filtros"><input type="search" id="buscar" placeholder="Buscar repuesto…" aria-label="Buscar repuesto"></div><div class="lista" id="resultado"></div>`;
+    const pintar = () => {
+      const q = raiz.querySelector('#buscar').value.toLowerCase();
+      raiz.querySelector('#resultado').innerHTML = lista.filter((r) => String(r.nombre).toLowerCase().includes(q)).map((r) => {
+        const estado = r.existencia <= 0 ? ['Agotado', '#ff8a8a'] : r.bajo ? ['Por agotarse', '#ffd166'] : ['Disponible', '#6dff9d'];
+        return `<div class="fila" data-id="${esc(r.id)}" style="align-items:flex-start"><div style="min-width:0"><b>${esc(r.nombre)}</b>
+          <div class="sub">Quedan <b>${r.existencia}</b>${r.minimo ? ` · avisar en ${r.minimo}` : ''} · costo ${pesos(r.costo)} · precio ${pesos(r.precio)}</div>
+          <details><summary class="sub">Movimientos (${r.movimientos.length})</summary>${r.movimientos.map((m) => `<div class="sub">${m.tipo === 'entrada' ? '＋' : '－'} ${Math.abs(m.cantidad)} · ${esc(ui.fecha(String(m.fecha).slice(0, 10)))} · ${m.tipo === 'uso' ? `<a href="#/orden/${esc(m.ordenId)}">orden ${esc(m.nota)}</a>` : esc(m.nota || 'entrada')}</div>`).join('') || '<div class="sub">Sin movimientos.</div>'}</details></div>
+          <div class="der"><span class="chip" style="--c:${estado[1]}"><i></i>${estado[0]}</span><div class="acciones" style="margin:6px 0 0"><button class="btn mini" data-a="entrada">Entró</button><button class="btn mini sec" data-a="editar">Editar</button><button class="btn mini peligro" data-a="quitar" aria-label="Quitar">✕</button></div></div></div>`;
+      }).join('') || '<div class="vacio">Todavía no hay repuestos. Toca "Repuesto nuevo".</div>';
+    };
+    raiz.querySelector('#resultado').onclick = async (ev) => {
+      const b = ev.target.closest('[data-a]');
+      if (!b) return;
+      const r = lista.find((x) => x.id === b.closest('[data-id]').dataset.id);
+      const repintar = () => window.TSI.app.pintar(true);
+      if (b.dataset.a === 'entrada') return formEntrada(r, repintar);
+      if (b.dataset.a === 'editar') return formRepuesto(r, repintar);
+      if (!(await ui.confirmar('Quitar repuesto', `Se quitará "${r.nombre}" del inventario. Las órdenes que ya lo usaron no cambian.`, 'Quitar'))) return;
+      r.borrado = datos.ahora();
+      await datos.guardarRepuesto(r);
+      repintar();
+    };
+    raiz.querySelector('#buscar').oninput = pintar;
+    raiz.querySelector('#nuevo').onclick = () => formRepuesto({}, () => window.TSI.app.pintar(true));
+    pintar();
+  };
+
   vistas.cliente = async (raiz, id) => {
     const { ordenes, clientes, negocio } = await vistas.contexto();
     const c = clientes.get(id);
@@ -217,7 +281,7 @@
     raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Seguridad, sincronización, negocio y respaldo</div></div>
         <span class="chip" id="version" style="--c:var(--accent)"><i></i>Versión ${logica.VERSION.numero} · ${ui.fecha(logica.VERSION.fecha)}</span></div>
       <section class="card"><h2>Accesos</h2><div class="acciones">
-        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
+        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/inventario">Inventario</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
       <div id="t-seguridad"></div><div id="t-nube"></div>
       <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
         <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>
