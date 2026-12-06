@@ -1,7 +1,7 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
   /* Se ve en Más (Ajustes). Al publicar: subir este número junto con CACHE_NAME en sw.js. */
-  const VERSION = { numero: 13, fecha: '2026-12-05' };
+  const VERSION = { numero: 14, fecha: '2026-12-05' };
 
   const ESTADOS = [
     { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
@@ -243,7 +243,21 @@
     return r;
   }
 
-  const api = { ESTADOS_CONSULTA, resumenConsultas, VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
+  /* Gastos del mes y utilidad neta = utilidad bruta (sin IVA) menos los gastos del taller. */
+  function resumenGastos(gastos, mes, utilidadBruta = 0) {
+    const r = { total: 0, cantidad: 0, porCategoria: {}, utilidadNeta: utilidadBruta };
+    for (const g of gastos) {
+      if (g.borrado || mesDe(g.fecha) !== mes) continue;
+      const m = Number(g.monto) || 0;
+      r.total += m; r.cantidad++;
+      const k = g.categoria || 'Otro';
+      r.porCategoria[k] = (r.porCategoria[k] || 0) + m;
+    }
+    r.utilidadNeta = utilidadBruta - r.total;
+    return r;
+  }
+
+  const api = { resumenGastos, ESTADOS_CONSULTA, resumenConsultas, VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;

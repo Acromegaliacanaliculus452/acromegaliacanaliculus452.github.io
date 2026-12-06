@@ -83,6 +83,50 @@
     pintar();
   };
 
+  /* Gastos del taller y utilidad neta del mes. */
+  const formGasto = (g, alListo) => ui.ventana({
+    titulo: g.id ? 'Editar gasto' : 'Gasto nuevo',
+    cuerpo: `<div class="rejilla">${campo('En qué se gastó *', 'concepto', g.concepto, 'required', 'ancho')}${campo('Valor ($) *', 'monto', g.monto || '', 'type="number" min="1" step="1" required inputmode="numeric"')}
+      ${campo('Fecha', 'fecha', g.fecha || ui.hoy(), 'type="date" required')}${ui.selector('Tipo de gasto', 'categoria', datos.CATEGORIAS_GASTO, g.categoria || 'Otro', 'ancho')}
+      ${area('Nota', 'nota', g.nota)}</div>
+      <p class="interno" style="margin-top:8px">Los repuestos de una orden ya se descuentan en esa orden ("Mi costo"); aquí van los gastos generales del taller.</p>`,
+    alGuardar: async (v) => { await datos.guardarGasto(Object.assign(g, v, { monto: Number(v.monto) || 0 })); ui.aviso('Gasto guardado'); alListo(); }
+  });
+
+  vistas.gastos = async (raiz, mesPedido) => {
+    const [lista, { ordenes, negocio }] = await Promise.all([datos.gastos(), vistas.contexto()]);
+    const hoyMes = logica.mesDe(ui.hoy());
+    const mes = /^\d{4}-\d{2}$/.test(mesPedido || '') ? mesPedido : hoyMes;
+    const e = logica.estadisticaMes(ordenes, mes, negocio.ivaPorcentaje);
+    const r = logica.resumenGastos(lista, mes, e.utilidad);
+    const delMes = lista.filter((g) => logica.mesDe(g.fecha) === mes);
+    const reparto = Object.entries(r.porCategoria).sort((a, b) => b[1] - a[1]);
+    const max = reparto.length ? reparto[0][1] : 1;
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Gastos</h1><div class="sub">${ui.nombreMes(mes)} · lo que gasta el taller para funcionar</div></div>
+        <div class="acciones" style="margin:0"><div><label for="mes">Mes</label><input type="month" id="mes" value="${mes}"></div><button class="btn" id="nuevo">Gasto nuevo</button></div></div>
+      <div class="kpis">
+        <div class="kpi"><small>Utilidad bruta</small><strong>${pesos(e.utilidad)}</strong><em>ventas menos costo de repuestos</em></div>
+        <div class="kpi"><small>Gastos del mes</small><strong>${pesos(r.total)}</strong><em>${r.cantidad} gasto(s)</em></div>
+        <div class="kpi"><small>Utilidad neta</small><strong style="${r.utilidadNeta < 0 ? 'color:#ff8a8a' : ''}">${pesos(r.utilidadNeta)}</strong><em>${r.utilidadNeta < 0 ? 'el mes va en pérdida' : 'lo que realmente te queda'}</em></div></div>
+      <div class="dos"><section class="card"><h2>Gastos por tipo</h2>${reparto.map(([n, v]) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(n)}</span><b>${pesos(v)}</b></div><div class="medidor" style="width:${v / max * 100}%"></div></div>`).join('') || '<p class="sub">Sin gastos este mes.</p>'}</section>
+      <section class="card"><h2>Detalle</h2><div class="lista" id="resultado">${delMes.map((g) => `<div class="fila" data-id="${esc(g.id)}"><div style="min-width:0"><b>${esc(g.concepto)}</b>
+        <div class="sub">${esc([ui.fecha(g.fecha), g.categoria].filter(Boolean).join(' · '))}</div>${g.nota ? `<div class="sub">${esc(g.nota)}</div>` : ''}</div>
+        <div class="der"><b>${pesos(g.monto)}</b><div class="acciones" style="margin:6px 0 0"><button class="btn mini sec" data-a="editar">Editar</button><button class="btn mini peligro" data-a="quitar" aria-label="Quitar">✕</button></div></div></div>`).join('') || '<div class="vacio">Aún no anotas gastos en este mes.</div>'}</div></section></div>
+      <p class="interno">La utilidad neta es una cifra de apoyo: parte de la utilidad bruta (sin IVA) y resta lo que anotes aquí.</p>`;
+    raiz.querySelector('#resultado').onclick = async (ev) => {
+      const b = ev.target.closest('[data-a]');
+      if (!b) return;
+      const g = lista.find((x) => x.id === b.closest('[data-id]').dataset.id);
+      if (b.dataset.a === 'editar') return formGasto(g, () => window.TSI.app.pintar(true));
+      if (!(await ui.confirmar('Quitar gasto', `Se quitará "${g.concepto}" por ${pesos(g.monto)}.`, 'Quitar'))) return;
+      g.borrado = datos.ahora();
+      await datos.guardarGasto(g);
+      window.TSI.app.pintar(true);
+    };
+    raiz.querySelector('#mes').onchange = (ev) => { if (ev.target.value) location.replace('#/gastos/' + ev.target.value); };
+    raiz.querySelector('#nuevo').onclick = () => formGasto({}, () => window.TSI.app.pintar(true));
+  };
+
   vistas.cliente = async (raiz, id) => {
     const { ordenes, clientes, negocio } = await vistas.contexto();
     const c = clientes.get(id);
@@ -138,6 +182,7 @@
     const hoyMes = logica.mesDe(ui.hoy());
     const mes = /^\d{4}-\d{2}$/.test(mesPedido || '') ? mesPedido : hoyMes;
     const e = logica.estadisticaMes(ordenes, mes, iva);
+    const g = logica.resumenGastos(await datos.gastos(), mes, e.utilidad);
     const previo = logica.estadisticaMes(ordenes, logica.mesesHasta(mes, 2)[0], iva);
     const serie = logica.mesesHasta(mes > hoyMes ? mes : hoyMes, 12).map((m) => logica.estadisticaMes(ordenes, m, iva));
     const cambio = previo.ventas ? Math.round((e.ventas - previo.ventas) / previo.ventas * 100) : null;
@@ -154,7 +199,9 @@
         <div class="kpi"><small>Costo de repuestos</small><strong>${pesos(e.costo)}</strong><em>de lo vendido</em></div>
         <div class="kpi"><small>Utilidad bruta</small><strong>${pesos(e.utilidad)}</strong><em>sin IVA ni gastos fijos</em></div>
         <div class="kpi"><small>Equipos</small><strong>${e.ingresos} / ${e.entregas}</strong><em>ingresados / entregados</em></div>
-        <div class="kpi"><small>Venta promedio</small><strong>${pesos(e.promedio)}</strong><em>por trabajo cobrado</em></div></div>
+        <div class="kpi"><small>Venta promedio</small><strong>${pesos(e.promedio)}</strong><em>por trabajo cobrado</em></div>
+        <a class="kpi" href="#/gastos/${mes}"><small>Gastos del taller</small><strong>${pesos(g.total)}</strong><em>${g.cantidad} gasto(s) anotados</em></a>
+        <a class="kpi" href="#/gastos/${mes}"><small>Utilidad neta</small><strong style="${g.utilidadNeta < 0 ? 'color:#ff8a8a' : ''}">${pesos(g.utilidadNeta)}</strong><em>bruta menos gastos</em></a></div>
       <section class="card"><h2>Ventas de los últimos 12 meses <span class="sub">toca un mes para ver su detalle</span></h2><div class="grafica" id="grafica"></div>
         <details style="margin-top:14px"><summary class="sub">Ver como tabla</summary><div class="desliza"><table class="tabla"><thead><tr><th>Mes</th><th class="n">Entregas</th><th class="n">Ventas</th><th class="n">Recaudo</th><th class="n">Utilidad</th></tr></thead>
           <tbody>${[...serie].reverse().map((m) => `<tr><td>${ui.nombreMes(m.mes)}</td><td class="n">${m.entregas}</td><td class="n">${pesos(m.ventas)}</td><td class="n">${pesos(m.recaudo)}</td><td class="n">${pesos(m.utilidad)}</td></tr>`).join('')}</tbody></table></div></details></section>
@@ -170,7 +217,7 @@
     raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Seguridad, sincronización, negocio y respaldo</div></div>
         <span class="chip" id="version" style="--c:var(--accent)"><i></i>Versión ${logica.VERSION.numero} · ${ui.fecha(logica.VERSION.fecha)}</span></div>
       <section class="card"><h2>Accesos</h2><div class="acciones">
-        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
+        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
       <div id="t-seguridad"></div><div id="t-nube"></div>
       <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
         <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>
