@@ -15,6 +15,7 @@
     inicio: 'M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5',
     ordenes: 'M9 4h6v3H9zM9 5H5v16h14V5h-4M8 12h8M8 16h6',
     equipos: 'M4 5h16v10H4zM2 19h20M9 15v4M15 15v4',
+    servicios: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.1-.6-.6-2.1z',
     inventario: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
     gastos: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
     consultas: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',

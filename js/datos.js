@@ -63,7 +63,7 @@
   const ordenes = async () => vivos(await db.todos('ordenes')).sort((a, b) => b.creado.localeCompare(a.creado));
   /* Las consultas se guardan junto a los clientes (así viajan en la sincronización y el respaldo sin cambiar su formato),
      marcadas con tipo "consulta"; no aparecen en la lista de clientes. */
-  const esRegistro = (c) => ['consulta', 'gasto', 'repuesto', 'compra'].includes(c.tipo);
+  const esRegistro = (c) => ['consulta', 'gasto', 'repuesto', 'compra', 'servicio'].includes(c.tipo);
   const porFecha = (a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.creado).localeCompare(String(a.creado));
   const clientes = async () => vivos(await db.todos('clientes')).filter((c) => !esRegistro(c)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const consultas = async () => vivos(await db.todos('clientes')).filter((c) => c.tipo === 'consulta').sort(porFecha);
@@ -78,6 +78,31 @@
     const regs = vivos(await db.todos('clientes'));
     return logica.existencias(regs.filter((c) => c.tipo === 'repuesto'), regs.filter((c) => c.tipo === 'compra'), await db.todos('ordenes'))
       .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  }
+  /* Catálogo de servicios: mano de obra y conceptos frecuentes con su precio, para cotizar con un toque.
+     "clase" es el tipo de concepto de la orden; "para" es un grupo de equipos ("" = todos). */
+  const servicios = async () => vivos(await db.todos('clientes')).filter((c) => c.tipo === 'servicio').sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  const guardarServicio = (s) => guardarCliente(Object.assign(s, { tipo: 'servicio' }));
+  const SERVICIOS_SUGERIDOS = [
+    ['Diagnóstico técnico', 'diagnostico', ''], ['Visita técnica / servicio en sitio', 'mano', ''], ['Transporte o domicilio', 'otro', ''],
+    ['Mantenimiento preventivo y limpieza', 'mano', 'computador'], ['Cambio de pasta térmica', 'mano', 'computador'], ['Formateo e instalación de sistema', 'mano', 'computador'],
+    ['Instalación de programas', 'mano', 'computador'], ['Eliminación de virus', 'mano', 'computador'], ['Respaldo de información', 'mano', 'computador'],
+    ['Mano de obra: cambio de pantalla', 'mano', 'computador'], ['Mano de obra: cambio de teclado', 'mano', 'computador'], ['Instalación de SSD o memoria RAM', 'mano', 'computador'],
+    ['Cambio de pantalla (mano de obra)', 'mano', 'movil'], ['Cambio de batería (mano de obra)', 'mano', 'movil'], ['Cambio de pin de carga', 'mano', 'movil'], ['Limpieza por humedad', 'mano', 'movil'],
+    ['Limpieza de cabezal de impresión', 'mano', 'impresora'], ['Mantenimiento general de impresora', 'mano', 'impresora'], ['Configuración de impresora en red', 'mano', 'impresora'],
+    ['Cambio de fuente (mano de obra)', 'mano', 'pantalla'], ['Cambio de tiras LED (mano de obra)', 'mano', 'pantalla'],
+    ['Instalación de cámara', 'mano', 'seguridad'], ['Configuración de DVR/NVR y acceso remoto', 'mano', 'seguridad'], ['Mantenimiento de cámaras', 'mano', 'seguridad'],
+    ['Configuración de router', 'mano', 'red'], ['Optimización de Wi-Fi', 'mano', 'red']
+  ];
+  async function cargarServiciosSugeridos() {
+    const ya = new Set((await servicios()).map((s) => String(s.nombre).toLowerCase()));
+    let n = 0;
+    for (const [nombre, clase, para] of SERVICIOS_SUGERIDOS) {
+      if (ya.has(nombre.toLowerCase())) continue;
+      await guardarServicio({ nombre, clase, para, precio: 0, costo: 0 });
+      n++;
+    }
+    return n;
   }
   const guardarGasto = (g) => guardarCliente(Object.assign(g, { tipo: 'gasto', nombre: g.concepto || 'Gasto' }));
   const orden = (i) => db.uno('ordenes', i);
@@ -145,6 +170,6 @@
   window.TSI.datos = {
     id, ahora, TIPOS, ACCESORIOS, ESTADO_FISICO, PRUEBAS, METODOS, TIPOS_ITEM,
     local, guardarLocal, negocio, guardarNegocio, ordenes, clientes, orden, cliente,
-    inventario, guardarRepuesto, guardarCompra, consultas, guardarConsulta, gastos, guardarGasto, CATEGORIAS_GASTO, guardarCliente, guardarOrden, crearOrden, cambiarEstado, quitar, borrarOrden, guardarFoto, borrarFoto, fotosDe: db.fotosDe
+    servicios, guardarServicio, cargarServiciosSugeridos, inventario, guardarRepuesto, guardarCompra, consultas, guardarConsulta, gastos, guardarGasto, CATEGORIAS_GASTO, guardarCliente, guardarOrden, crearOrden, cambiarEstado, quitar, borrarOrden, guardarFoto, borrarFoto, fotosDe: db.fotosDe
   };
 })();

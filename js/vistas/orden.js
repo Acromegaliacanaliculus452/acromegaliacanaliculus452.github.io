@@ -159,14 +159,39 @@
         });
       },
 
-      costos() {
+      async costos() {
         const cot = o.cotizacion;
-        const editarItem = async (item) => {
-          const i = item || { tipo: 'mano', cantidad: 1, descripcion: '', costo: 0, precio: 0 };
-          const inv = await datos.inventario();
+        const [catalogo, inventario] = await Promise.all([datos.servicios(), datos.inventario()]);
+        const grupo = window.TSI.catalogo.grupoDe(o.equipo.tipo);
+        const deAqui = catalogo.filter((x) => !x.para || x.para === grupo);
+        /* Cambios de valores: en una orden ya cerrada piden el motivo y quedan anotados en el seguimiento (antes de facturar). */
+        const cambiar = async (mutar, mensaje) => {
+          const aplicar = async (motivo) => {
+            const antes = logica.totales(o, iva).total;
+            mutar();
+            if (cerrada) o.historial.push({ id: datos.id(), fecha: datos.ahora(), estado: o.estado, nota: `Valores corregidos (${motivo}): total ${pesos(antes)} → ${pesos(logica.totales(o, iva).total)}` });
+            await guardar(mensaje);
+          };
+          if (!cerrada) return aplicar();
+          ui.ventana({
+            titulo: 'Corregir valores de una orden cerrada',
+            cuerpo: `${campo('Motivo de la corrección *', 'motivo', '', 'required placeholder="Ej: ajuste de precio antes de facturar"', 'ancho')}<p class="interno" style="margin-top:8px">Queda anotado en el seguimiento con el total de antes y de después. Los documentos se generan de nuevo con los valores corregidos.</p>`,
+            boton: 'Corregir', alGuardar: (v) => aplicar(v.motivo)
+          });
+        };
+        const editarItem = async (item, preset) => {
+          const i = item || Object.assign({ tipo: 'mano', cantidad: 1, descripcion: '', costo: 0, precio: 0 }, preset || {});
+          const inv = inventario;
           ui.ventana({
             titulo: item ? 'Editar concepto' : 'Agregar concepto',
             alAbrir: (form) => {
+              const srv = form.elements.servicio;
+              if (srv) srv.onchange = () => {
+                const x = catalogo.find((c) => c.id === srv.value);
+                if (!x) return;
+                form.elements.tipo.value = x.clase || 'mano'; form.elements.descripcion.value = x.nombre;
+                form.elements.precio.value = ui.formatoDinero(x.precio); form.elements.costo.value = ui.formatoDinero(x.costo);
+              };
               const sel = form.elements.repuestoId;
               if (sel) sel.onchange = () => {
                 const r = inv.find((x) => x.id === sel.value);
@@ -175,25 +200,32 @@
                 form.elements.precio.value = ui.formatoDinero(r.precio); form.elements.costo.value = ui.formatoDinero(r.costo);
               };
             },
-            cuerpo: `<div class="rejilla">${inv.length ? selector('Repuesto del inventario (se descuenta solo)', 'repuestoId', [['', '— No es del inventario —'], ...inv.map((r) => [r.id, `${r.nombre} (quedan ${r.existencia})`])], i.repuestoId || '', 'ancho') : ''}
+            cuerpo: `<div class="rejilla">${deAqui.length ? selector('Servicio del catálogo (llena precio y costo)', 'servicio', [['', '— Elegir un servicio —'], ...deAqui.map((x) => [x.id, x.nombre + (x.precio ? ' · ' + pesos(x.precio) : '')])], '', 'ancho') : ''}${inv.length ? selector('Repuesto del inventario (se descuenta solo)', 'repuestoId', [['', '— No es del inventario —'], ...inv.map((r) => [r.id, `${r.nombre} (quedan ${r.existencia})`])], i.repuestoId || '', 'ancho') : ''}
               ${selector('Tipo', 'tipo', Object.entries(datos.TIPOS_ITEM), i.tipo)}${campo('Cantidad *', 'cantidad', i.cantidad, 'type="number" min="0.5" step="0.5" required')}
               ${campo('Descripción *', 'descripcion', i.descripcion, 'required placeholder="Ej: Batería Lenovo L19C3PF0"', 'ancho')}
               ${ui.campoDinero('Precio al cliente (unidad) *', 'precio', i.precio, 'required')}
               ${ui.campoDinero('Mi costo (unidad)', 'costo', i.costo)}</div>
               <p class="interno" style="margin-top:10px">"Mi costo" es privado: sirve para calcular tu utilidad y nunca sale en los documentos.</p>`,
             alGuardar: async (v) => {
+              delete v.servicio;
               const r = v.repuestoId && inv.find((x) => x.id === v.repuestoId);
               const disponible = r ? r.existencia + (item && item.repuestoId === r.id ? Number(item.cantidad) || 0 : 0) : Infinity;
-              if (item) Object.assign(item, v); else o.items.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, v));
-              await guardar(r && Number(v.cantidad) > disponible ? `Guardado. Ojo: en el inventario solo había ${disponible} de ${r.nombre}.` : 'Concepto guardado');
+              await cambiar(() => { if (item) Object.assign(item, v); else o.items.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, v)); },
+                r && Number(v.cantidad) > disponible ? `Guardado. Ojo: en el inventario solo había ${disponible} de ${r.nombre}.` : 'Concepto guardado');
             }
           });
         };
+        const opciones = [...deAqui.map((x) => ({ k: 's:' + x.id, t: x.nombre, p: x.precio })), ...inventario.filter((r) => r.existencia > 0).map((r) => ({ k: 'r:' + r.id, t: r.nombre, p: r.precio, quedan: r.existencia }))];
+        const rapidos = `<section class="card"><h2>Agregar con un toque <a class="sub" href="#/servicios">Editar catálogo</a></h2>
+          ${opciones.length ? `<div class="marcas">${opciones.map((x) => `<button type="button" class="btn sec mini" data-rapido="${esc(x.k)}">+ ${esc(x.t)}${x.p ? ' · ' + pesos(x.p) : ''}${x.quedan ? ' (quedan ' + x.quedan + ')' : ''}</button>`).join('')}</div>`
+            : '<p class="sub">Aún no tienes servicios en el catálogo. <a href="#/servicios">Crea los tuyos o carga los sugeridos</a> y aquí cotizas con un toque.</p>'}</section>`;
         cuerpo.innerHTML = `
-          <section class="card"><h2>Repuestos y mano de obra ${cerrada ? '' : '<button class="btn mini" id="agregar">+ Agregar</button>'}</h2>
+          ${rapidos}
+          <section class="card"><h2>Repuestos y mano de obra <button class="btn mini" id="agregar">+ Agregar</button></h2>
+            ${cerrada ? '<p class="interno">Orden cerrada: puedes corregir valores antes de facturar; se pide el motivo y queda anotado.</p>' : ''}
             ${o.items.length ? `<div class="desliza"><table class="tabla"><thead><tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Total</th><th></th></tr></thead><tbody>
               ${o.items.map((i) => `<tr><td>${esc(i.descripcion)}<div class="interno">${esc(datos.TIPOS_ITEM[i.tipo] || '')} · costo ${pesos(i.costo)}</div></td><td class="n">${i.cantidad}</td><td class="n">${pesos(i.precio)}</td><td class="n">${pesos(i.precio * i.cantidad)}</td>
-              <td class="n">${cerrada ? '' : `<button class="btn sec mini" data-e="${esc(i.id)}">Editar</button> <button class="btn peligro mini" data-x="${esc(i.id)}" aria-label="Quitar">✕</button>`}</td></tr>`).join('')}</tbody></table></div>`
+              <td class="n"><button class="btn sec mini" data-e="${esc(i.id)}">Editar</button> <button class="btn peligro mini" data-x="${esc(i.id)}" aria-label="Quitar">✕</button></td></tr>`).join('')}</tbody></table></div>`
               : '<div class="vacio">Agrega la mano de obra y los repuestos para cotizar.</div>'}
             ${o.estado === 'devuelto' ? '<p class="interno">Equipo devuelto sin reparar: solo se cobran los conceptos de tipo Diagnóstico.</p>' : ''}
             <div class="totales"><div><span>Subtotal</span><span>${pesos(t.subtotal)}</span></div>
@@ -209,22 +241,32 @@
               <div class="ancho"><label class="check"><input type="checkbox" name="aplicaIva" ${cot.aplicaIva ? 'checked' : ''}> Cobrar IVA (${iva}%) sobre estos precios</label></div>
               ${area('Nota para el cliente', 'nota', cot.nota)}</div>
               ${cot.respuesta ? `<p class="sub" style="margin-top:8px">Respuesta del cliente: ${esc(fechaHora(cot.respuesta.fecha))}${cot.respuesta.medio ? ' · ' + esc(cot.respuesta.medio) : ''}${cot.respuesta.texto ? ' · «' + esc(cot.respuesta.texto) + '»' : ''}</p>` : ''}
-              ${cerrada ? '' : `<div class="acciones"><button class="btn sec">Guardar</button>${cliente.telefono ? '<button type="button" class="btn" data-enviar-wa>Enviar por WhatsApp</button>' : ''}<button type="button" class="btn sec" data-cot="enviada">Marcar enviada</button><button type="button" class="btn ok" data-cot="aprobada">Aprobada</button><button type="button" class="btn peligro" data-cot="rechazada">Rechazada</button></div>`}</form></section>
+              ${cerrada ? '<div class="acciones"><button class="btn sec">Corregir descuento e IVA</button></div>' : `<div class="acciones"><button class="btn sec">Guardar</button>${cliente.telefono ? '<button type="button" class="btn" data-enviar-wa>Enviar por WhatsApp</button>' : ''}<button type="button" class="btn sec" data-cot="enviada">Marcar enviada</button><button type="button" class="btn ok" data-cot="aprobada">Aprobada</button><button type="button" class="btn peligro" data-cot="rechazada">Rechazada</button></div>`}</form></section>
           <section class="card"><h2>Pagos <button class="btn mini" id="pagar">+ Registrar pago</button></h2>
             <div class="lista">${o.pagos.map((p) => `<div class="fila"><div><b class="${p.anulado ? 'anulado' : ''}">${pesos(p.monto)}</b> · ${esc(p.metodo)}<div class="sub">${fechaHora(p.fecha)} ${esc(p.anulado ? '· ANULADO: ' + (p.motivoAnulacion || '') : p.nota || '')}</div></div>
               ${p.anulado ? '' : `<button class="btn peligro mini" data-anular="${esc(p.id)}">Anular</button>`}</div>`).join('') || '<div class="vacio">Sin pagos registrados.</div>'}</div></section></div>`;
 
         al('#agregar', () => editarItem());
+        al('[data-rapido]', (b) => {
+          const [clase, id] = b.dataset.rapido.split(':');
+          const x = clase === 's' ? catalogo.find((c) => c.id === id) : inventario.find((r) => r.id === id);
+          if (!x) return;
+          const preset = clase === 's'
+            ? { tipo: x.clase || 'mano', descripcion: x.nombre, precio: x.precio || 0, costo: x.costo || 0, cantidad: 1 }
+            : { tipo: 'repuesto', descripcion: x.nombre, precio: x.precio || 0, costo: x.costo || 0, cantidad: 1, repuestoId: x.id };
+          if (!preset.precio) return editarItem(null, preset); // sin precio en el catálogo: se pide en la ventana
+          cambiar(() => o.items.push(Object.assign({ id: datos.id(), fecha: datos.ahora() }, preset)), 'Agregado: ' + preset.descripcion);
+        });
         al('[data-e]', (b) => editarItem(o.items.find((i) => i.id === b.dataset.e)));
         al('[data-x]', async (b) => {
           if (!(await ui.confirmar('Quitar concepto', 'Se eliminará de esta orden.', 'Quitar'))) return;
-          datos.quitar(o, 'items', b.dataset.x);
-          await guardar();
+          await cambiar(() => datos.quitar(o, 'items', b.dataset.x), 'Concepto quitado');
         });
         const fc = cuerpo.querySelector('#cot');
         /* respuesta: cómo y qué contestó el cliente (queda como constancia de la aprobación). */
         const guardarCot = async (estado, respuesta) => {
           if (!ui.valido(fc)) return;
+          if (!estado && cerrada) return cambiar(() => Object.assign(o.cotizacion, ui.leer(fc)), 'Valores corregidos');
           Object.assign(o.cotizacion, ui.leer(fc));
           let mensaje = 'Cotización guardada';
           if (estado) {

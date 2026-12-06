@@ -58,6 +58,9 @@
     'DVR / NVR': 'seguridad', 'Cámara': 'seguridad', 'Control de acceso': 'seguridad', 'Alarma': 'seguridad', 'Router / Red': 'red'
   };
 
+  const GRUPO_NOMBRES = { computador: 'Computadores', movil: 'Celulares y tablets', impresora: 'Impresoras', pantalla: 'Monitores y TV', seguridad: 'Seguridad electrónica', red: 'Redes' };
+  const grupoDe = (tipo) => DE_TIPO[tipo] || '';
+
   /* Lista del tipo de equipo seguida de las generales que no estén repetidas. */
   function para(tipo) {
     const g = GRUPOS[DE_TIPO[tipo]] || {};
@@ -70,7 +73,7 @@
   const componer = (marcadas = [], extra = '', separador = '; ') =>
     [...marcadas, String(extra || '').trim()].filter(Boolean).join(separador);
 
-  const api = { para, componer, TIPOS: Object.keys(DE_TIPO) };
+  const api = { para, componer, grupoDe, GRUPO_NOMBRES, TIPOS: Object.keys(DE_TIPO) };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.catalogo = api;
   if (typeof module !== 'undefined') module.exports = api;

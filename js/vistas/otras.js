@@ -191,6 +191,49 @@
     pintar();
   };
 
+  /* Catálogo de servicios: mano de obra y conceptos frecuentes con su precio, para cotizar con un toque en la orden. */
+  const formServicio = (x, alListo) => {
+    const grupos = [['', 'Todos los equipos'], ...Object.entries(window.TSI.catalogo.GRUPO_NOMBRES)];
+    return ui.ventana({
+      titulo: x.id ? 'Editar servicio' : 'Servicio nuevo',
+      cuerpo: `<div class="rejilla">${campo('Nombre del servicio *', 'nombre', x.nombre, 'required placeholder="Ej: Cambio de pasta térmica"', 'ancho')}
+        ${ui.selector('Tipo de concepto', 'clase', Object.entries(datos.TIPOS_ITEM), x.clase || 'mano')}${ui.selector('Para', 'para', grupos, x.para || '')}
+        ${ui.campoDinero('Precio al cliente', 'precio', x.precio)}${ui.campoDinero('Mi costo', 'costo', x.costo)}</div>
+        <p class="interno" style="margin-top:8px">Si lo dejas sin precio, la app te lo pedirá al agregarlo a una orden. El costo es privado.</p>`,
+      alGuardar: async (v) => { await datos.guardarServicio(Object.assign(x, v)); ui.aviso('Servicio guardado'); alListo(); }
+    });
+  };
+
+  vistas.servicios = async (raiz) => {
+    const lista = await datos.servicios();
+    const nombres = window.TSI.catalogo.GRUPO_NOMBRES;
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Servicios</h1><div class="sub">${lista.length} servicio(s) · para cotizar con un toque desde la orden</div></div>
+        <div class="acciones" style="margin:0"><button class="btn sec" id="sugeridos">Cargar sugeridos</button><button class="btn" id="nuevo">Servicio nuevo</button></div></div>
+      <div class="filtros"><input type="search" id="buscar" placeholder="Buscar servicio…" aria-label="Buscar servicio"></div><div class="lista" id="resultado"></div>`;
+    const pintar = () => {
+      const q = raiz.querySelector('#buscar').value.toLowerCase();
+      raiz.querySelector('#resultado').innerHTML = lista.filter((x) => String(x.nombre).toLowerCase().includes(q)).map((x) => `<div class="fila" data-id="${esc(x.id)}"><div style="min-width:0"><b>${esc(x.nombre)}</b>
+        <div class="sub">${esc(datos.TIPOS_ITEM[x.clase] || '')} · ${esc(x.para ? nombres[x.para] : 'Todos los equipos')}</div></div>
+        <div class="der"><b>${x.precio ? pesos(x.precio) : 'sin precio'}</b><div class="acciones" style="margin:6px 0 0"><button class="btn mini sec" data-a="editar">Editar</button><button class="btn mini peligro" data-a="quitar" aria-label="Quitar">✕</button></div></div></div>`).join('')
+        || '<div class="vacio">Todavía no hay servicios.<br>Toca "Cargar sugeridos" para empezar con una lista de servicios comunes y ponerles tu precio.</div>';
+    };
+    const repintar = () => window.TSI.app.pintar(true);
+    raiz.querySelector('#resultado').onclick = async (ev) => {
+      const b = ev.target.closest('[data-a]');
+      if (!b) return;
+      const x = lista.find((y) => y.id === b.closest('[data-id]').dataset.id);
+      if (b.dataset.a === 'editar') return formServicio(x, repintar);
+      if (!(await ui.confirmar('Quitar servicio', `Se quitará "${x.nombre}" del catálogo. Las órdenes que ya lo usaron no cambian.`, 'Quitar'))) return;
+      x.borrado = datos.ahora();
+      await datos.guardarServicio(x);
+      repintar();
+    };
+    raiz.querySelector('#sugeridos').onclick = async () => { const n = await datos.cargarServiciosSugeridos(); ui.aviso(n ? `Se agregaron ${n} servicios. Ponles tu precio.` : 'Ya tienes todos los sugeridos.'); repintar(); };
+    raiz.querySelector('#nuevo').onclick = () => formServicio({}, repintar);
+    raiz.querySelector('#buscar').oninput = pintar;
+    pintar();
+  };
+
   vistas.cliente = async (raiz, id) => {
     const { ordenes, clientes, negocio } = await vistas.contexto();
     const c = clientes.get(id);
@@ -281,7 +324,7 @@
     raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Seguridad, sincronización, negocio y respaldo</div></div>
         <span class="chip" id="version" style="--c:var(--accent)"><i></i>Versión ${logica.VERSION.numero} · ${ui.fecha(logica.VERSION.fecha)}</span></div>
       <section class="card"><h2>Accesos</h2><div class="acciones">
-        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/inventario">Inventario</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
+        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/inventario">Inventario</a><a class="btn sec" href="#/servicios">Servicios</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
       <div id="t-seguridad"></div><div id="t-nube"></div>
       <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
         <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>
