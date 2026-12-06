@@ -1,7 +1,7 @@
 /* Navegación y arranque. */
 (function () {
   const { ui, vistas } = window.TSI;
-  const MENU = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['equipos', 'Equipos'], ['clientes', 'Clientes'], ['consultas', 'Consultas'], ['gastos', 'Gastos'], ['inventario', 'Inventario'], ['servicios', 'Servicios'], ['estadisticas', 'Estadística'], ['ajustes', 'Ajustes']];
+  const MENU = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['equipos', 'Equipos'], ['clientes', 'Clientes'], ['consultas', 'Consultas'], ['gastos', 'Gastos'], ['inventario', 'Inventario'], ['servicios', 'Servicios'], ['garantias', 'Garantías'], ['estadisticas', 'Estadística'], ['ajustes', 'Ajustes']];
   const MOVIL = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['recibir', 'Recibir'], ['clientes', 'Clientes'], ['ajustes', 'Más']];
   const GRUPO = { orden: 'ordenes', cliente: 'clientes' };
 

@@ -204,6 +204,44 @@
     });
   };
 
+  vistas.garantias = async (raiz) => {
+    const [ordenes, clientesLista, negocio] = await Promise.all([datos.ordenes(), datos.clientes(), datos.negocio()]);
+    const clientes = new Map(clientesLista.map((c) => [c.id, c]));
+    const lista = logica.garantias(ordenes, ui.hoy(), { mantenimientoMeses: negocio.mantenimientoMeses });
+    const porAvisar = lista.filter((x) => x.avisarGarantia || x.avisarMantenimiento);
+    const ETIQ = { vigente: ['Vigente', '#6dff9d'], por_vencer: ['Por vencer', '#ffd166'], vencida: ['Vencida', '#a9bfd6'], sin: ['Sin garantía', '#a9bfd6'] };
+    const fila = (x) => {
+      const o = x.orden, c = clientes.get(o.clienteId) || {}, e = ETIQ[x.garantia];
+      const notas = [];
+      if (x.vence) notas.push(x.garantia === 'vencida' ? `venció el ${ui.fecha(x.vence)}` : `vence el ${ui.fecha(x.vence)} (${x.restan} día${x.restan === 1 ? '' : 's'})`);
+      if (x.proximo) notas.push(x.mantRestan <= 0 ? `mantenimiento atrasado desde el ${ui.fecha(x.proximo)}` : `mantenimiento el ${ui.fecha(x.proximo)}`);
+      const botones = [];
+      if (x.avisarGarantia) botones.push(`<a class="btn mini" data-av="garantia" data-id="${esc(o.id)}" href="#">Avisar garantía</a>`);
+      if (x.avisarMantenimiento) botones.push(`<a class="btn mini sec" data-av="mantenimiento" data-id="${esc(o.id)}" href="#">Avisar mantenimiento</a>`);
+      return `<div class="fila"><div><b><a href="#/orden/${esc(o.id)}">${esc(o.numero)}</a> · ${esc(c.nombre || '')}</b><div class="sub">${esc(ui.equipoTexto(o))}</div><div class="sub">${esc(notas.join(' · '))}</div></div>
+        <div class="der"><span class="chip" style="--c:${e[1]}"><i></i>${e[0]}</span><div class="acciones" style="margin:6px 0 0">${botones.join('')}</div></div></div>`;
+    };
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Garantías y mantenimientos</h1><div class="sub">${lista.length} equipos entregados · ${porAvisar.length} por avisar · mantenimiento cada ${Number(negocio.mantenimientoMeses) || 0} meses (se cambia en Ajustes)</div></div></div>
+      <section class="card"><h2>Por avisar al cliente</h2><div class="lista">${porAvisar.map(fila).join('') || '<div class="vacio">Nada por avisar por ahora.</div>'}</div></section>
+      <section class="card"><h2>Todos los equipos entregados</h2><div class="lista">${lista.map(fila).join('') || '<div class="vacio">Aún no hay equipos entregados.</div>'}</div></section>`;
+    raiz.querySelectorAll('[data-av]').forEach((b) => {
+      b.onclick = async (ev) => {
+        ev.preventDefault();
+        const x = lista.find((i) => i.orden.id === b.dataset.id), c = clientes.get(x.orden.clienteId) || {};
+        const tipo = b.dataset.av;
+        const url = ui.enlaceWhatsApp(c.telefono, logica.mensajeRecordatorio(x, { cliente: c.nombre, negocio, tipo }));
+        if (!url) return ui.aviso('El cliente no tiene celular registrado.', true);
+        window.open(url, '_blank', 'noopener');
+        if (await ui.confirmar('¿Ya se lo enviaste?', 'Si lo enviaste, se marca como avisado y deja de aparecer en la lista de pendientes.', 'Sí, ya lo envié')) {
+          const o = x.orden;
+          if (tipo === 'garantia') o.salida.garantiaAvisada = datos.ahora(); else o.salida.mantenimientoAvisado = ui.hoy();
+          await datos.guardarOrden(o);
+          window.TSI.app.pintar(true);
+        }
+      };
+    });
+  };
+
   vistas.servicios = async (raiz) => {
     const lista = await datos.servicios();
     const nombres = window.TSI.catalogo.GRUPO_NOMBRES;
@@ -352,7 +390,7 @@
     raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Seguridad, sincronización, negocio y respaldo</div></div>
         <span class="chip" id="version" style="--c:var(--accent)"><i></i>Versión ${logica.VERSION.numero} · ${ui.fecha(logica.VERSION.fecha)}</span></div>
       <section class="card"><h2>Accesos</h2><div class="acciones">
-        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/inventario">Inventario</a><a class="btn sec" href="#/servicios">Servicios</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
+        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/gastos">Gastos</a><a class="btn sec" href="#/inventario">Inventario</a><a class="btn sec" href="#/servicios">Servicios</a><a class="btn sec" href="#/garantias">Garantías</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
       <div id="t-seguridad"></div><div id="t-nube"></div>
       <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
         <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>
@@ -363,7 +401,7 @@
         ${campo('Dirección', 'direccion', n.direccion)}${campo('Ciudad', 'ciudad', n.ciudad)}${campo('Lema', 'lema', n.lema, '', 'ancho')}
         ${campo('Técnicos (separados por coma)', 'tecnicos', n.tecnicos, '', 'ancho')}
         ${campo('Garantía por defecto (días)', 'garantiaDias', n.garantiaDias, 'type="number" min="0"')}${campo('Validez de cotización (días)', 'validezDias', n.validezDias, 'type="number" min="1"')}
-        ${campo('IVA (%)', 'ivaPorcentaje', n.ivaPorcentaje, 'type="number" min="0" max="100"')}${campo('Días para cobrar bodegaje', 'diasAbandono', n.diasAbandono, 'type="number" min="1"')}
+        ${campo('Mantenimiento: avisar cada (meses, 0 = no)', 'mantenimientoMeses', n.mantenimientoMeses, 'type="number" min="0" max="60"')}${campo('IVA (%)', 'ivaPorcentaje', n.ivaPorcentaje, 'type="number" min="0" max="100"')}${campo('Días para cobrar bodegaje', 'diasAbandono', n.diasAbandono, 'type="number" min="1"')}
         ${area('Condiciones de la ficha de entrada ({dias} = días de bodegaje)', 'condicionesIngreso', n.condicionesIngreso, 'rows="6"')}
         ${area('Condiciones de la cotización', 'condicionesCotizacion', n.condicionesCotizacion, 'rows="4"')}
         ${area('Condiciones de garantía (ficha de salida)', 'condicionesSalida', n.condicionesSalida, 'rows="4"')}</div>

@@ -21,6 +21,8 @@
     const cons = logica.resumenConsultas(await datos.consultas(), mes);
     const inv = await datos.inventario();
     const porAgotar = inv.filter((r) => r.bajo);
+    const gar = logica.garantias(ordenes, ui.hoy(), { mantenimientoMeses: negocio.mantenimientoMeses });
+    const porAvisar = gar.filter((x) => x.avisarGarantia || x.avisarMantenimiento);
     const dias = local.ultimoRespaldo ? Math.floor((Date.now() - new Date(local.ultimoRespaldo)) / 86400000) : null;
     const sincronizada = window.TSI.nube.conectada();
     const recienSincronizada = sincronizada && window.TSI.nube.ultima() && Date.now() - new Date(window.TSI.nube.ultima()) < 3 * 86400000;
@@ -37,6 +39,7 @@
         <a class="kpi" href="#/estadisticas"><small>Ventas del mes</small><strong>${pesos(e.ventas)}</strong><em>recaudado ${pesos(e.recaudo)}</em></a>
         <a class="kpi" href="#/consultas"><small>Consultas del mes</small><strong>${cons.concretadas} / ${cons.contactos}</strong><em>${cons.tasa === null ? 'concretadas / contactos' : cons.tasa + '% concretadas'}</em></a>
         ${inv.length ? `<a class="kpi" href="#/inventario"><small>Repuestos por agotarse</small><strong${porAgotar.length ? ' style="color:#ffd166"' : ''}>${porAgotar.length}</strong><em>${porAgotar.length ? esc(porAgotar.slice(0, 2).map((r) => r.nombre).join(', ')) : 'inventario al día'}</em></a>` : ''}
+        <a class="kpi" href="#/garantias"><small>Garantías y mantenimientos</small><strong${porAvisar.length ? ' style="color:#ffd166"' : ''}>${porAvisar.length}</strong><em>${porAvisar.length ? 'clientes por avisar' : 'nada por avisar'}</em></a>
         <a class="kpi" href="#/ordenes/saldo"><small>Por cobrar</small><strong>${pesos(porCobrar)}</strong><em>equipos ya entregados</em></a>
       </div>
       <div class="dos">

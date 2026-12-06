@@ -18,6 +18,7 @@
     garantiaDias: 90,
     validezDias: 8,
     diasAbandono: 60,
+    mantenimientoMeses: 6,
     condicionesIngreso: [
       'El cliente declara ser propietario del equipo o estar autorizado para entregarlo.',
       'El diagnóstico puede revelar fallas adicionales; ningún trabajo con costo se hace sin aprobación.',

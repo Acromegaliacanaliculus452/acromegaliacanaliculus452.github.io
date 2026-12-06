@@ -1,7 +1,7 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
   /* Se ve en Más (Ajustes). Al publicar: subir este número junto con CACHE_NAME en sw.js. */
-  const VERSION = { numero: 19, fecha: '2026-12-05' };
+  const VERSION = { numero: 20, fecha: '2026-12-05' };
 
   const ESTADOS = [
     { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
@@ -100,6 +100,52 @@
     const nombre = String(cliente).trim().split(/\s+/)[0];
     return [`Hola${nombre ? ' ' + nombre : ''}, te escribe ${negocio.nombre || 'el taller'}.`, ...partes, adjunto && `Te comparto ${adjunto}.`, pregunta]
       .filter(Boolean).join(' ');
+  }
+
+
+  /* ===== Garantías y mantenimientos (equipos ya entregados) ===== */
+  const aLocal = (iso) => new Date(String(iso).slice(0, 10) + 'T12:00:00');
+  const aDia = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  const sumaDias = (iso, n) => { const f = aLocal(iso); f.setDate(f.getDate() + n); return aDia(f); };
+  const sumaMeses = (iso, n) => { const f = aLocal(iso); const d = f.getDate(); f.setDate(1); f.setMonth(f.getMonth() + n); f.setDate(Math.min(d, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate())); return aDia(f); };
+  const diasEntre = (desde, hasta) => Math.round((aLocal(hasta) - aLocal(desde)) / 86400000);
+
+  /* Estado de garantía y próximo mantenimiento de cada equipo entregado.
+     garantia: vigente | por_vencer (quedan pocos días) | vencida | sin. Los avisos ya enviados se guardan en la orden (salida.garantiaAvisada, salida.mantenimientoAvisado). */
+  function garantias(ordenes, hoy, { mantenimientoMeses = 6, porVencerDias = 30, avisoMantenimientoDias = 15 } = {}) {
+    const lista = [];
+    for (const o of ordenes) {
+      const s = o.salida;
+      if (o.borrado || o.estado !== 'entregado' || !s || !s.fecha) continue;
+      const base = String(s.fecha).slice(0, 10), dias = num(s.garantiaDias);
+      const vence = dias > 0 ? sumaDias(base, dias) : '';
+      const restan = vence ? diasEntre(hoy, vence) : null;
+      const garantia = !vence ? 'sin' : restan < 0 ? 'vencida' : restan <= porVencerDias ? 'por_vencer' : 'vigente';
+      const meses = num(mantenimientoMeses);
+      const avisado = s.mantenimientoAvisado ? String(s.mantenimientoAvisado).slice(0, 10) : '';
+      const desde = avisado && avisado > base ? avisado : base;
+      const proximo = meses > 0 ? sumaMeses(desde, meses) : '';
+      const mantRestan = proximo ? diasEntre(hoy, proximo) : null;
+      lista.push({
+        orden: o, entrega: base, vence, restan, garantia, proximo, mantRestan,
+        avisarGarantia: garantia === 'por_vencer' && !s.garantiaAvisada,
+        avisarMantenimiento: mantRestan !== null && mantRestan <= avisoMantenimientoDias
+      });
+    }
+    return lista.sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
+  }
+
+  /* Mensaje para WhatsApp: tipo "garantia" o "mantenimiento". */
+  function mensajeRecordatorio(it, { cliente = '', negocio = {}, tipo = 'garantia' } = {}) {
+    const o = it.orden;
+    const equipo = [o.equipo.tipo, o.equipo.marca, o.equipo.modelo].filter(Boolean).join(' ');
+    const nombre = String(cliente).trim().split(/\s+/)[0];
+    const saludo = `Hola${nombre ? ' ' + nombre : ''}, te escribe ${negocio.nombre || 'el taller'}.`;
+    if (tipo === 'garantia') {
+      const cuando = it.restan === 0 ? 'vence hoy' : `vence en ${it.restan} día${it.restan === 1 ? '' : 's'}`;
+      return `${saludo} La garantía de tu ${equipo} (orden ${o.numero}) ${cuando}. Si notas algo raro con el equipo, escríbenos y lo revisamos antes de que termine.`;
+    }
+    return `${saludo} Ya va siendo hora del mantenimiento preventivo de tu ${equipo} (orden ${o.numero}): limpieza y revisión para que siga funcionando bien. ¿Te agendamos una cita?`;
   }
 
   /* Mes local "AAAA-MM" de una fecha ISO. */
@@ -284,7 +330,7 @@
     });
   }
 
-  const api = { existencias, resumenGastos, ESTADOS_CONSULTA, resumenConsultas, VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
+  const api = { garantias, mensajeRecordatorio, sumaDias, sumaMeses, existencias, resumenGastos, ESTADOS_CONSULTA, resumenConsultas, VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;
