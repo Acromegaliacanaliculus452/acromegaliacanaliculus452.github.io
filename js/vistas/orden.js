@@ -175,7 +175,8 @@
               ${campo('Validez (días)', 'validezDias', cot.validezDias || negocio.validezDias, 'type="number" min="1" step="1"')}
               <div class="ancho"><label class="check"><input type="checkbox" name="aplicaIva" ${cot.aplicaIva ? 'checked' : ''}> Cobrar IVA (${iva}%) sobre estos precios</label></div>
               ${area('Nota para el cliente', 'nota', cot.nota)}</div>
-              ${cerrada ? '' : `<div class="acciones"><button class="btn sec">Guardar</button><button type="button" class="btn" data-cot="enviada">Marcar enviada</button><button type="button" class="btn ok" data-cot="aprobada">Aprobada</button><button type="button" class="btn peligro" data-cot="rechazada">Rechazada</button></div>`}</form></section>
+              ${cot.respuesta ? `<p class="sub" style="margin-top:8px">Respuesta del cliente: ${esc(fechaHora(cot.respuesta.fecha))}${cot.respuesta.medio ? ' · ' + esc(cot.respuesta.medio) : ''}${cot.respuesta.texto ? ' · «' + esc(cot.respuesta.texto) + '»' : ''}</p>` : ''}
+              ${cerrada ? '' : `<div class="acciones"><button class="btn sec">Guardar</button>${cliente.telefono ? '<button type="button" class="btn" data-enviar-wa>Enviar por WhatsApp</button>' : ''}<button type="button" class="btn sec" data-cot="enviada">Marcar enviada</button><button type="button" class="btn ok" data-cot="aprobada">Aprobada</button><button type="button" class="btn peligro" data-cot="rechazada">Rechazada</button></div>`}</form></section>
           <section class="card"><h2>Pagos <button class="btn mini" id="pagar">+ Registrar pago</button></h2>
             <div class="lista">${o.pagos.map((p) => `<div class="fila"><div><b class="${p.anulado ? 'anulado' : ''}">${pesos(p.monto)}</b> · ${esc(p.metodo)}<div class="sub">${fechaHora(p.fecha)} ${esc(p.anulado ? '· ANULADO: ' + (p.motivoAnulacion || '') : p.nota || '')}</div></div>
               ${p.anulado ? '' : `<button class="btn peligro mini" data-anular="${esc(p.id)}">Anular</button>`}</div>`).join('') || '<div class="vacio">Sin pagos registrados.</div>'}</div></section></div>`;
@@ -188,7 +189,8 @@
           await guardar();
         });
         const fc = cuerpo.querySelector('#cot');
-        const guardarCot = async (estado) => {
+        /* respuesta: cómo y qué contestó el cliente (queda como constancia de la aprobación). */
+        const guardarCot = async (estado, respuesta) => {
           if (!ui.valido(fc)) return;
           Object.assign(o.cotizacion, ui.leer(fc));
           let mensaje = 'Cotización guardada';
@@ -196,15 +198,38 @@
             if (!o.items.length) return ui.aviso('Agrega conceptos antes de cotizar.', true);
             o.cotizacion.estado = estado;
             o.cotizacion.fechaRespuesta = datos.ahora();
-            if (estado === 'enviada') { o.cotizacion.fechaEnvio = datos.ahora(); datos.cambiarEstado(o, 'cotizado', 'Cotización enviada al cliente'); }
-            if (estado === 'aprobada') datos.cambiarEstado(o, 'aprobado', `Cliente aprobó ${pesos(logica.totales(o, iva).total)}`);
-            if (estado === 'rechazada') datos.cambiarEstado(o, 'listo', 'Cliente rechazó la cotización. Equipo para devolver');
+            const como = respuesta ? ` (${respuesta.medio}: «${respuesta.texto}»)` : '';
+            if (respuesta && estado !== 'enviada') o.cotizacion.respuesta = { fecha: o.cotizacion.fechaRespuesta, medio: respuesta.medio, texto: respuesta.texto };
+            if (estado === 'enviada') { o.cotizacion.fechaEnvio = datos.ahora(); datos.cambiarEstado(o, 'cotizado', 'Cotización enviada al cliente' + (respuesta && respuesta.medio ? ' por ' + respuesta.medio : '')); }
+            if (estado === 'aprobada') datos.cambiarEstado(o, 'aprobado', `Cliente aprobó ${pesos(logica.totales(o, iva).total)}${como}`);
+            if (estado === 'rechazada') datos.cambiarEstado(o, 'listo', 'Cliente rechazó la cotización. Equipo para devolver' + como);
             mensaje = 'Cotización ' + estado;
           }
           await guardar(mensaje);
         };
         fc.onsubmit = (ev) => { ev.preventDefault(); guardarCot(); };
-        al('[data-cot]', (b) => guardarCot(b.dataset.cot));
+        /* Enviar el diagnóstico y la cotización por WhatsApp y dejarla marcada como enviada, en un solo toque. */
+        al('[data-enviar-wa]', () => {
+          if (!ui.valido(fc)) return;
+          if (!o.items.length) return ui.aviso('Agrega conceptos antes de cotizar.', true);
+          Object.assign(o.cotizacion, ui.leer(fc));
+          const hayDiagnostico = !!(o.diagnostico && (o.diagnostico.causa || o.diagnostico.hallazgos));
+          const enlace = enlaceCliente({ momento: 'cotizado' });
+          if (!enlace) return ui.aviso('El cliente no tiene un celular válido.', true);
+          window.open(enlace, '_blank', 'noopener'); // debe abrirse de inmediato, dentro del toque
+          if (!hayDiagnostico) ui.aviso('Ojo: todavía no escribiste el diagnóstico; el mensaje lleva solo el valor.', true);
+          guardarCot('enviada', { medio: 'WhatsApp', texto: '' });
+        });
+        /* Aprobada / Rechazada: se anota cómo respondió el cliente. */
+        const registrarRespuesta = (estado) => ui.ventana({
+          titulo: estado === 'aprobada' ? 'Cliente aprobó la cotización' : 'Cliente rechazó la cotización',
+          cuerpo: `<div class="rejilla">${selector('¿Cómo respondió?', 'medio', ['WhatsApp', 'Llamada', 'En persona', 'Otro'], 'WhatsApp')}
+            ${campo('Qué contestó', 'texto', estado === 'aprobada' ? 'OK' : 'NO', 'required', 'ancho')}</div>
+            <p class="interno" style="margin-top:8px">Queda guardado con la fecha y la hora como constancia.</p>`,
+          boton: estado === 'aprobada' ? 'Marcar aprobada' : 'Marcar rechazada',
+          alGuardar: (v) => guardarCot(estado, { medio: v.medio, texto: v.texto })
+        });
+        al('[data-cot]', (b) => (b.dataset.cot === 'enviada' ? guardarCot('enviada', { medio: '', texto: '' }) : registrarRespuesta(b.dataset.cot)));
         al('#pagar', () => ui.ventana({
           titulo: 'Registrar pago',
           cuerpo: `<div class="rejilla">${campo('Valor ($) *', 'monto', t.saldo > 0 ? t.saldo : '', 'type="number" min="1" step="1" required inputmode="numeric"')}${selector('Medio', 'metodo', datos.METODOS, 'Efectivo')}${campo('Nota', 'nota', '', '', 'ancho')}</div>`,
