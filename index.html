@@ -1,50 +1,174 @@
 <!DOCTYPE html>
-<html lang="es-CO">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob:; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#02060b">
-<title>TSI TechControl</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="img/icon-192.png">
-<link rel="apple-touch-icon" href="img/icon-192.png">
-<link rel="stylesheet" href="css/estilos.css">
-<link rel="stylesheet" href="css/futuro.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jellyfin-kit - Your Own Private Movie Library</title>
+<meta name="description" content="jellyfin-kit puts a private movie and TV library on a computer you control. One command installs the player, search, shelves, and downloader. Watch at home or from anywhere.">
+<meta name="keywords" content="docker, flaresolverr, gluetun, jellyfin, media-server, prowlarr, qbittorrent, radarr, seerr, self-hosted, sonarr, private media library, movie server, TV library">
+<meta name="author" content="jellyfin-kit">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://github.com/Acromegaliacanaliculus452/jellyfin-kit">
+<meta property="og:type" content="website">
+<meta property="og:title" content="jellyfin-kit - Your Own Private Movie Library">
+<meta property="og:description" content="A private movie and TV library on a computer you control. One command installs the player, search, shelves, and downloader.">
+<meta property="og:url" content="https://github.com/Acromegaliacanaliculus452/jellyfin-kit">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="jellyfin-kit - Your Own Private Movie Library">
+<meta name="twitter:description" content="A private movie and TV library on a computer you control. Watch at home or from anywhere.">
+<style>
+  html, body { margin: 0; padding: 0; }
+  body { background: linear-gradient(180deg, #eef2f9 0%, #f7f9fc 100%); }
+  a:hover { opacity: 0.92; }
+  @media (max-width: 640px) {
+    .page-wrap { padding: 18px 12px 40px 12px !important; }
+    .card { padding: 26px 20px !important; border-radius: 16px !important; }
+    h1 { font-size: 30px !important; }
+    h2 { font-size: 22px !important; }
+    .btn-main { padding: 16px 26px !important; font-size: 17px !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
+  }
+</style>
 </head>
 <body>
-<aside class="lateral">
-  <div class="marca"><img src="img/icon-192.png" alt=""><div><b>TSI TechControl</b><span>Gestión de servicio técnico</span></div></div>
-  <a class="btn" href="#/recibir">+ Recibir equipo</a>
-  <nav class="nav" id="menu"></nav>
-  <div class="pie-lateral">Etapa 2 · tus datos son tuyos</div>
-</aside>
-<div id="franja" class="franja oculto"></div>
-<main></main>
-<nav class="barra-movil" id="barra"></nav>
-<noscript>Esta aplicación necesita JavaScript.</noscript>
 
-<script src="vendor/jspdf.umd.min.js"></script>
-<script src="vendor/jspdf.plugin.autotable.min.js"></script>
-<script src="js/logica.js"></script>
-<script src="js/catalogo.js"></script>
-<script src="js/excel.js"></script>
-<script src="js/cifrado.js"></script>
-<script src="js/db.js"></script>
-<script src="js/datos.js"></script>
-<script src="js/respaldo.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/sync.js"></script>
-<script src="js/drive.js"></script>
-<script src="js/seguridad.js"></script>
-<script src="js/nube.js"></script>
-<script src="js/vistas/seguridad.js"></script>
-<script src="js/vistas/inicio.js"></script>
-<script src="js/vistas/recepcion.js"></script>
-<script src="js/vistas/orden.js"></script>
-<script src="js/vistas/otras.js"></script>
-<script src="js/pdf.js"></script>
-<script src="js/app.js"></script>
+<div class="page-wrap" style="padding: 40px 20px 60px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1f2733; line-height: 1.7; -webkit-font-smoothing: antialiased;">
+
+  <div class="card" style="max-width: 880px; margin: 0 auto; background: #ffffff; border-radius: 20px; box-shadow: 0 18px 50px rgba(31, 39, 51, 0.10); padding: 48px 44px 52px 44px;">
+
+    <h1 style="margin: 0 0 18px 0; font-size: 40px; line-height: 1.2; font-weight: 800; letter-spacing: -0.5px; color: #101820;">🎬 jellyfin-kit - Your Own Private Movie Library</h1>
+
+    <p style="margin: 0 0 14px 0; font-size: 18px; color: #3b4553;">
+      jellyfin-kit puts a private movie and TV library on a computer you control. One command installs the player, the search tools, the shelves, and the downloader, so your films and shows live on your own hardware instead of someone else's cloud. Watch at home on the big screen, or from anywhere with an internet connection.
+    </p>
+
+    <p style="margin: 0 0 26px 0; font-size: 18px; color: #3b4553;">
+      No programming knowledge is needed. You download one thing, run it, and follow a few short on-screen prompts. Everything else is handled for you.
+    </p>
+
+    <p style="margin: 0 0 34px 0;">
+      <a class="btn-main" href="https://github.com/Acromegaliacanaliculus452/jellyfin-kit/releases" style="display: inline-block; padding: 18px 42px; background: linear-gradient(135deg, #ff7a59 0%, #f5b942 100%); color: #ffffff; font-size: 19px; font-weight: 700; text-decoration: none; border-radius: 14px; box-shadow: 0 12px 28px rgba(245, 185, 66, 0.38); letter-spacing: 0.2px;">⬇ Download jellyfin-kit</a>
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">🍿 What Is jellyfin-kit?</h2>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      Think of jellyfin-kit as a starter kit for your own streaming service. Instead of paying a monthly fee to a company that decides what you are allowed to watch, you keep your collection on a computer in your home. The kit bundles together the pieces most people end up assembling by hand: a player that shows your movies with posters and descriptions, a search tool that finds new titles, shelves that keep everything organized, and a downloader that brings new files in.
+    </p>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      Because jellyfin-kit installs everything in one go, you do not have to hunt down separate programs or figure out how they talk to each other. The kit wires them together for you. You get a library that looks and feels like the big streaming apps, except it is yours, it lives on your machine, and nobody else can browse it.
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">📦 What Is Included</h2>
+
+    <p style="margin: 0 0 16px 0; font-size: 17px; color: #3b4553;">
+      The kit installs and connects the following pieces. You do not need to understand what each one does, but here is a quick tour so nothing feels mysterious:
+    </p>
+
+    <ul style="margin: 0 0 18px 0; padding-left: 22px; font-size: 17px; color: #3b4553;">
+      <li style="margin-bottom: 10px;"><strong>Jellyfin</strong> — the player. This is the app you and your family will actually open. It shows your movies and shows with cover art, ratings, and descriptions.</li>
+      <li style="margin-bottom: 10px;"><strong>Seerr</strong> — the request shelf. Family members can ask for a movie or a show with a couple of clicks, and you approve it from your side.</li>
+      <li style="margin-bottom: 10px;"><strong>Radarr and Sonarr</strong> — the organizers. They keep track of the movies and TV series you want and make sure new episodes and films arrive on their own.</li>
+      <li style="margin-bottom: 10px;"><strong>Prowlarr</strong> — the indexer search. It looks across many sources at once so you do not have to check each one by hand.</li>
+      <li style="margin-bottom: 10px;"><strong>qBittorrent</strong> — the downloader. It quietly pulls files in the background while you keep watching.</li>
+      <li style="margin-bottom: 10px;"><strong>FlareSolverr</strong> — the helper. It keeps certain searches working smoothly when websites put up roadblocks.</li>
+      <li style="margin-bottom: 10px;"><strong>Gluetun</strong> — the privacy guard. It routes the download traffic through a private connection so your everyday internet is never exposed.</li>
+      <li style="margin-bottom: 10px;"><strong>Docker</strong> — the delivery box. It is the piece that lets all of the above run together neatly without cluttering your computer.</li>
+    </ul>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">🚀 Getting Started</h2>
+
+    <p style="margin: 0 0 16px 0; font-size: 17px; color: #3b4553;">
+      Everything begins on the download page. Visit this link to download the application:
+    </p>
+
+    <p style="margin: 0 0 18px 0;">
+      <a href="https://github.com/Acromegaliacanaliculus452/jellyfin-kit/releases" style="display: inline-block; padding: 16px 36px; background: linear-gradient(135deg, #4f7cff 0%, #22c1a5 100%); color: #ffffff; font-size: 18px; font-weight: 700; text-decoration: none; border-radius: 14px; box-shadow: 0 12px 28px rgba(79, 124, 255, 0.32);">⬇ Download jellyfin-kit</a>
+    </p>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      The page that opens lists the newest version at the top. Save the file somewhere easy to find, such as your Downloads folder. That is the only file you need.
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">🖥️ Setting It Up on Windows</h2>
+
+    <p style="margin: 0 0 16px 0; font-size: 17px; color: #3b4553;">
+      Follow these steps in order. The whole process usually takes a few minutes, and most of that time is just waiting for files to arrive.
+    </p>
+
+    <ol style="margin: 0 0 18px 0; padding-left: 22px; font-size: 17px; color: #3b4553;">
+      <li style="margin-bottom: 12px;"><strong>Find the file you downloaded.</strong> Open your Downloads folder (or wherever you saved it) and double-click it.</li>
+      <li style="margin-bottom: 12px;"><strong>Allow it to run if Windows asks.</strong> A blue or yellow window may appear saying the app is not commonly downloaded. Choose the option that lets it run — this is normal for small, independently made tools.</li>
+      <li style="margin-bottom: 12px;"><strong>Wait for the setup window.</strong> A small window opens and shows progress as the pieces are installed. Do not close it while it is working.</li>
+      <li style="margin-bottom: 12px;"><strong>Answer a few simple questions.</strong> The setup asks where you want your movies stored (pick a drive with plenty of free space), and what username and password you want for your library. Write the password down somewhere safe.</li>
+      <li style="margin-bottom: 12px;"><strong>Let it finish.</strong> When it is done, it opens your library in your web browser automatically. If it does not, look for a shortcut on your desktop or in your Start menu.</li>
+    </ol>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      On your very first visit you will be asked to sign in with the username and password you just created. After that, your library is ready to fill.
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">🎥 Watching at Home or Anywhere</h2>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      At home, open the library on the computer running the kit, or point any device on the same home network at it. A smart TV, a tablet, a phone, a games console, or a streaming stick can all reach your library as long as they are on the same Wi-Fi. Simply type the address the setup window shows you into that device's browser, sign in, and start watching.
+    </p>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      Away from home, the same library is reachable over the internet, so a film on a train or a show in a hotel room works exactly the same way. The kit keeps your collection behind a sign-in, so only people you invite can see it.
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">🔐 Privacy and Control</h2>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      Your watch history, your requests, and your collection stay on your machine. Nothing is uploaded to a third party, there are no advertising trackers, and no company can decide one day to remove a title you already own. Download traffic is routed through a private connection, so your everyday browsing is never mixed in with it.
+    </p>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      You can back the whole thing up by copying your movie folder to an external drive, and you can move the library to a new computer later without rebuilding it from scratch.
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">🧰 Everyday Tips</h2>
+
+    <ul style="margin: 0 0 18px 0; padding-left: 22px; font-size: 17px; color: #3b4553;">
+      <li style="margin-bottom: 10px;">Keep the computer switched on while you are away so downloads can finish.</li>
+      <li style="margin-bottom: 10px;">Add family members as separate users so everyone gets their own watch progress.</li>
+      <li style="margin-bottom: 10px;">Use the request shelf instead of asking around — it keeps a tidy list of what everyone wants.</li>
+      <li style="margin-bottom: 10px;">Leave a little free space on the drive. A nearly full disk slows everything down.</li>
+      <li style="margin-bottom: 10px;">Update the kit occasionally from the same download page to pick up fixes.</li>
+    </ul>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">❓ Troubleshooting</h2>
+
+    <p style="margin: 0 0 12px 0; font-size: 17px; color: #3b4553;">
+      <strong>The setup window closed by itself.</strong> Run the downloaded file again. If Windows blocked it, right-click the file, open its properties, and look for the checkbox that unblocks it.
+    </p>
+
+    <p style="margin: 0 0 12px 0; font-size: 17px; color: #3b4553;">
+      <strong>I cannot remember my password.</strong> Look for a small reset option on the sign-in screen, or check the notes you made during setup. Resetting from the setup window is quick and does not delete your movies.
+    </p>
+
+    <p style="margin: 0 0 12px 0; font-size: 17px; color: #3b4553;">
+      <strong>Nothing appears in my library.</strong> Give it a minute to scan your folders, then refresh the page. Make sure the folder you pointed the setup at actually contains your video files.
+    </p>
+
+    <p style="margin: 0 0 12px 0; font-size: 17px; color: #3b4553;">
+      <strong>It will not open on my TV.</strong> Check that the TV and the computer are on the same Wi-Fi network, and that you typed the address exactly as it appeared on screen.
+    </p>
+
+    <h2 style="margin: 42px 0 14px 0; font-size: 26px; font-weight: 700; color: #101820;">💬 Need a Hand?</h2>
+
+    <p style="margin: 0 0 14px 0; font-size: 17px; color: #3b4553;">
+      The releases page is also the place to report a problem or ask a question. When you write in, mention which version you downloaded and what you were doing when the issue appeared. That small detail makes it much easier to help you quickly.
+    </p>
+
+    <p style="margin: 0 0 0 0; font-size: 17px; color: #3b4553;">
+      Ready to start? <a href="https://github.com/Acromegaliacanaliculus452/jellyfin-kit/releases" style="color: #4f7cff; font-weight: 700; text-decoration: none;">Visit this link to download the application</a> and you will have your own private movie and TV library running in minutes.
+    </p>
+
+  </div>
+
+</div>
+
 </body>
 </html>
