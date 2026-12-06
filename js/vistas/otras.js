@@ -309,11 +309,23 @@
         <div class="kpi"><small>Venta promedio</small><strong>${pesos(e.promedio)}</strong><em>por trabajo cobrado</em></div>
         <a class="kpi" href="#/gastos/${mes}"><small>Gastos del taller</small><strong>${pesos(g.total)}</strong><em>${g.cantidad} gasto(s) anotados</em></a>
         <a class="kpi" href="#/gastos/${mes}"><small>Utilidad neta</small><strong style="${g.utilidadNeta < 0 ? 'color:#ff8a8a' : ''}">${pesos(g.utilidadNeta)}</strong><em>bruta menos gastos</em></a></div>
+      <section class="card"><h2>Exportar a Excel</h2>
+        <p class="sub">Un solo archivo con hojas de resumen, órdenes, conceptos, pagos, gastos, consultas, inventario y clientes. <b>No va cifrado</b>: guárdalo en un lugar seguro. No incluye claves de equipos, firmas ni fotos.</p>
+        <div class="acciones"><button class="btn" id="xl-mes">Exportar ${ui.nombreMes(mes)}</button><button class="btn sec" id="xl-todo">Exportar todo el historial</button></div></section>
       <section class="card"><h2>Ventas de los últimos 12 meses <span class="sub">toca un mes para ver su detalle</span></h2><div class="grafica" id="grafica"></div>
         <details style="margin-top:14px"><summary class="sub">Ver como tabla</summary><div class="desliza"><table class="tabla"><thead><tr><th>Mes</th><th class="n">Entregas</th><th class="n">Ventas</th><th class="n">Recaudo</th><th class="n">Utilidad</th></tr></thead>
           <tbody>${[...serie].reverse().map((m) => `<tr><td>${ui.nombreMes(m.mes)}</td><td class="n">${m.entregas}</td><td class="n">${pesos(m.ventas)}</td><td class="n">${pesos(m.recaudo)}</td><td class="n">${pesos(m.utilidad)}</td></tr>`).join('')}</tbody></table></div></details></section>
       <div class="dos"><section class="card"><h2>Ventas por tipo de equipo</h2>${reparto(e.porTipo)}</section><section class="card"><h2>Recaudo por medio de pago</h2>${reparto(e.porMetodo)}</section></div>
       <section class="card"><h2>Trabajos cerrados en el mes</h2><div class="lista">${e.cerradas.map((o) => ui.filaOrden(o, clientes, iva)).join('') || '<div class="vacio">Aún no hay trabajos cerrados en este mes.</div>'}</div></section>`;
+    const exportar = async (delMes) => {
+      const [gastos, consultas, inventario] = await Promise.all([datos.gastos(), datos.consultas(), datos.inventario()]);
+      const hojas = window.TSI.excel.hojasDelTaller({ ordenes, clientes, gastos, consultas, inventario, mes: delMes ? mes : null, iva });
+      const bytes = window.TSI.excel.xlsx(hojas);
+      ui.descargar(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `TSI-TechControl-${delMes ? mes : 'historial'}.xlsx`);
+      ui.aviso('Excel creado (sin cifrar): guárdalo en un lugar seguro');
+    };
+    raiz.querySelector('#xl-mes').onclick = () => exportar(true);
+    raiz.querySelector('#xl-todo').onclick = () => exportar(false);
     const ir = (m) => location.replace('#/estadisticas/' + m);
     raiz.querySelector('#mes').onchange = (ev) => { if (ev.target.value) ir(ev.target.value); };
     grafica(raiz.querySelector('#grafica'), serie, mes, ir);
