@@ -1,8 +1,8 @@
 /* Navegación y arranque. */
 (function () {
   const { ui, vistas } = window.TSI;
-  const MENU = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['clientes', 'Clientes'], ['estadisticas', 'Estadística'], ['ajustes', 'Ajustes']];
-  const MOVIL = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['recibir', 'Recibir'], ['estadisticas', 'Ventas'], ['ajustes', 'Más']];
+  const MENU = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['equipos', 'Equipos'], ['clientes', 'Clientes'], ['estadisticas', 'Estadística'], ['ajustes', 'Ajustes']];
+  const MOVIL = [['inicio', 'Inicio'], ['ordenes', 'Órdenes'], ['recibir', 'Recibir'], ['clientes', 'Clientes'], ['ajustes', 'Más']];
   const GRUPO = { orden: 'ordenes', cliente: 'clientes' };
 
   document.querySelector('#menu').innerHTML = MENU.map(([r, n]) => `<a href="#/${r}" data-r="${r}">${ui.icono(r)}<span>${n}</span></a>`).join('');

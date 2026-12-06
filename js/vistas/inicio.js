@@ -47,7 +47,7 @@
     const iva = negocio.ivaPorcentaje;
     const opciones = [['abiertas', 'En el taller'], ['todas', 'Todas'], ['saldo', 'Con saldo por cobrar'], ...logica.ESTADOS.map((e) => [e.id, e.nombre])];
     raiz.innerHTML = `
-      <div class="cabecera"><div><h1>Órdenes de servicio</h1><div class="sub">${ordenes.length} registradas</div></div><a class="btn" href="#/recibir">Recibir equipo</a></div>
+      <div class="cabecera"><div><h1>Órdenes de servicio</h1><div class="sub">${ordenes.length} registradas · <a href="#/equipos">ver todos los equipos</a></div></div><a class="btn" href="#/recibir">Recibir equipo</a></div>
       <div class="filtros"><input type="search" id="buscar" placeholder="Buscar por cliente, número, marca, serie o falla…" aria-label="Buscar">
         <select id="filtro" aria-label="Filtrar por estado">${opciones.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></div>
       <div class="lista" id="resultado"></div>`;
@@ -68,6 +68,59 @@
     };
     buscar.oninput = pintar;
     filtro.onchange = pintar;
+    pintar();
+  };
+
+  /* Todos los equipos que han pasado por el taller (también los entregados), uno por orden, aunque sean del mismo cliente. */
+  vistas.equipos = async (raiz) => {
+    const { ordenes, clientes, negocio } = await contexto();
+    const iva = negocio.ivaPorcentaje;
+    const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const salidaDe = (o) => (o.salida && o.salida.fecha) || '';
+    const conteo = (f) => ordenes.filter(f).length;
+    const enTaller = conteo(logica.estaAbierta), salieron = ordenes.length - enTaller;
+    raiz.innerHTML = `
+      <div class="cabecera"><div><h1>Equipos</h1><div class="sub">${ordenes.length} en total · ${enTaller} en el taller · ${salieron} que ya salieron</div></div><a class="btn" href="#/recibir">Recibir equipo</a></div>
+      <div class="filtros"><input type="search" id="buscar" placeholder="Buscar por cliente, número, equipo, serie o falla…" aria-label="Buscar">
+        <select id="que" aria-label="Qué equipos ver"><option value="todos">Todos</option><option value="taller">En el taller</option><option value="salieron">Ya salieron (entregados)</option></select>
+        <select id="mes" aria-label="Mes"></select></div>
+      <div class="sub" id="resumen" style="margin:6px 2px"></div>
+      <div class="lista" id="resultado"></div>`;
+    const buscar = raiz.querySelector('#buscar'), que = raiz.querySelector('#que'), mes = raiz.querySelector('#mes'), resultado = raiz.querySelector('#resultado');
+    /* El mes se cuenta por la fecha de salida cuando se miran los que salieron, y por la de ingreso en los demás casos. */
+    const fechaClave = (o) => (que.value === 'salieron' ? salidaDe(o) : o.ingreso.fecha);
+    const llenarMeses = () => {
+      const meses = [...new Set(ordenes.filter((o) => que.value !== 'taller' || logica.estaAbierta(o)).map((o) => logica.mesDe(fechaClave(o))).filter(Boolean))].sort().reverse();
+      const actual = mes.value;
+      mes.innerHTML = `<option value="">Todos los meses</option>` + meses.map((m) => `<option value="${m}">${esc(ui.nombreMes(m))}</option>`).join('');
+      mes.value = meses.includes(actual) ? actual : '';
+    };
+    const pintar = () => {
+      const q = normal(buscar.value);
+      const lista = ordenes.filter((o) => {
+        if (que.value === 'taller' && !logica.estaAbierta(o)) return false;
+        if (que.value === 'salieron' && logica.estaAbierta(o)) return false;
+        if (mes.value && logica.mesDe(fechaClave(o)) !== mes.value) return false;
+        const c = clientes.get(o.clienteId) || {};
+        return !q || normal([o.numero, c.nombre, c.telefono, ui.equipoTexto(o), o.equipo.serie, o.ingreso.falla].join(' ')).includes(q);
+      }).sort((a, b) => String(fechaClave(b)).localeCompare(String(fechaClave(a))));
+      raiz.querySelector('#resumen').textContent = `${lista.length} equipo(s)`;
+      resultado.innerHTML = lista.map((o) => {
+        const c = clientes.get(o.clienteId);
+        const t = logica.totales(o, iva);
+        const sal = salidaDe(o);
+        return `<a class="fila" href="#/orden/${esc(o.id)}">
+          <div style="min-width:0"><b>${esc(o.numero)} · ${esc(ui.equipoTexto(o))}</b>
+            <div class="sub">${esc(c ? c.nombre : 'Sin cliente')}${o.equipo.serie ? ' · serie ' + esc(o.equipo.serie) : ''}</div>
+            <div class="sub">${esc(o.ingreso.falla)}</div>
+            <div class="sub">Entró ${ui.fecha(o.ingreso.fecha)}${!logica.estaAbierta(o) && sal ? ' · Salió ' + ui.fecha(sal) : ''}</div></div>
+          <div class="der">${ui.chip(o.estado)}${t.total ? `<span class="sub">${ui.pesos(t.total)}</span>` : ''}</div></a>`;
+      }).join('') || '<div class="vacio">No hay equipos con ese criterio.</div>';
+    };
+    buscar.oninput = pintar;
+    mes.onchange = pintar;
+    que.onchange = () => { llenarMeses(); pintar(); };
+    llenarMeses();
     pintar();
   };
 
