@@ -29,6 +29,60 @@
     pintar();
   };
 
+  /* Consultas: quién preguntó por un servicio o cotización y en qué terminó. */
+  const CANALES = ['WhatsApp', 'Llamada', 'En el local', 'Redes sociales', 'Otro'];
+  const formConsulta = (c, alListo) => ui.ventana({
+    titulo: c.id ? 'Editar consulta' : 'Consulta nueva',
+    cuerpo: `<div class="rejilla">${campo('Nombre o empresa *', 'nombre', c.nombre, 'required', 'ancho')}${campo('Celular / WhatsApp', 'telefono', c.telefono, 'inputmode="tel"')}
+      ${campo('Qué pidió o qué equipo es *', 'asunto', c.asunto, 'required', 'ancho')}
+      ${ui.selector('Por dónde llegó', 'canal', CANALES, c.canal || 'WhatsApp')}${campo('Fecha', 'fecha', c.fecha || ui.hoy(), 'type="date"')}
+      ${campo('Valor cotizado aproximado', 'valor', c.valor || '', 'type="number" min="0" inputmode="numeric"')}
+      ${ui.selector('Cómo va', 'estado', logica.ESTADOS_CONSULTA.map((e) => [e.id, e.nombre]), c.estado || 'pendiente')}
+      ${area('Notas (por ejemplo, por qué no siguió)', 'nota', c.nota)}</div>`,
+    alGuardar: async (v) => { const g = await datos.guardarConsulta(Object.assign(c, v, { valor: Number(v.valor) || 0 })); ui.aviso('Consulta guardada'); alListo(g); }
+  });
+
+  vistas.consultas = async (raiz, mesPedido) => {
+    const [lista, negocio] = await Promise.all([datos.consultas(), datos.negocio()]);
+    const hoyMes = logica.mesDe(ui.hoy());
+    const mes = /^\d{4}-\d{2}$/.test(mesPedido || '') ? mesPedido : hoyMes;
+    const r = logica.resumenConsultas(lista, mes);
+    const delMes = lista.filter((c) => logica.mesDe(c.fecha) === mes);
+    raiz.innerHTML = `<div class="cabecera"><div><h1>Consultas</h1><div class="sub">${ui.nombreMes(mes)} · clientes que preguntaron y en qué terminó</div></div>
+        <div class="acciones" style="margin:0"><div><label for="mes">Mes</label><input type="month" id="mes" value="${mes}"></div><button class="btn" id="nueva">Consulta nueva</button></div></div>
+      <div class="kpis">
+        <div class="kpi"><small>Te contactaron</small><strong>${r.contactos}</strong><em>consultas del mes</em></div>
+        <div class="kpi"><small>Se concretaron</small><strong>${r.concretadas}</strong><em>${r.valorConcretado ? pesos(r.valorConcretado) + ' cotizado' : 'trabajos hechos'}</em></div>
+        <div class="kpi"><small>Efectividad</small><strong>${r.tasa === null ? '—' : r.tasa + '%'}</strong><em>concretadas / contactos</em></div>
+        <div class="kpi"><small>Pendientes</small><strong>${r.pendientes}</strong><em>${r.perdidas} no siguieron</em></div></div>
+      <div class="filtros"><select id="ver" aria-label="Ver"><option value="">Todas</option>${logica.ESTADOS_CONSULTA.map((e) => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('')}</select></div>
+      <div class="lista" id="resultado"></div>`;
+    const pintar = () => {
+      const ver = raiz.querySelector('#ver').value;
+      raiz.querySelector('#resultado').innerHTML = delMes.filter((c) => !ver || (c.estado || 'pendiente') === ver).map((c) => {
+        const e = logica.ESTADOS_CONSULTA.find((x) => x.id === c.estado) || logica.ESTADOS_CONSULTA[0];
+        const wa = ui.enlaceWhatsApp(c.telefono, `Hola ${String(c.nombre).split(' ')[0]}, te escribe ${negocio.nombre}. Te escribo por tu consulta: ${c.asunto}.`);
+        return `<div class="fila" data-id="${esc(c.id)}"><div style="min-width:0"><b>${esc(c.nombre)}</b>
+            <div class="sub">${esc(c.asunto)}</div><div class="sub">${esc([c.canal, ui.fecha(c.fecha), c.telefono, c.valor ? pesos(c.valor) : ''].filter(Boolean).join(' · '))}</div>${c.nota ? `<div class="sub">${esc(c.nota)}</div>` : ''}</div>
+          <div class="der"><span class="chip" style="--c:${e.color}"><i></i>${esc(e.nombre)}</span>
+            <div class="acciones" style="margin:6px 0 0">${c.estado !== 'concretada' ? '<button class="btn mini" data-a="concretada">Se concretó</button>' : ''}${c.estado !== 'perdida' ? '<button class="btn mini sec" data-a="perdida">No siguió</button>' : ''}${wa ? `<a class="btn mini sec" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn mini sec" data-a="editar">Editar</button></div></div></div>`;
+      }).join('') || '<div class="vacio">No hay consultas con ese criterio en este mes.</div>';
+    };
+    raiz.querySelector('#resultado').onclick = async (ev) => {
+      const b = ev.target.closest('[data-a]');
+      if (!b) return;
+      const c = lista.find((x) => x.id === b.closest('[data-id]').dataset.id);
+      if (b.dataset.a === 'editar') return formConsulta(c, () => window.TSI.app.pintar(true));
+      c.estado = b.dataset.a;
+      await datos.guardarConsulta(c);
+      window.TSI.app.pintar(true);
+    };
+    raiz.querySelector('#ver').onchange = pintar;
+    raiz.querySelector('#mes').onchange = (ev) => { if (ev.target.value) location.replace('#/consultas/' + ev.target.value); };
+    raiz.querySelector('#nueva').onclick = () => formConsulta({}, () => window.TSI.app.pintar(true));
+    pintar();
+  };
+
   vistas.cliente = async (raiz, id) => {
     const { ordenes, clientes, negocio } = await vistas.contexto();
     const c = clientes.get(id);
@@ -116,7 +170,7 @@
     raiz.innerHTML = `<div class="cabecera"><div><h1>Ajustes</h1><div class="sub">Seguridad, sincronización, negocio y respaldo</div></div>
         <span class="chip" id="version" style="--c:var(--accent)"><i></i>Versión ${logica.VERSION.numero} · ${ui.fecha(logica.VERSION.fecha)}</span></div>
       <section class="card"><h2>Accesos</h2><div class="acciones">
-        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
+        <a class="btn sec" href="#/equipos">Equipos</a><a class="btn sec" href="#/clientes">Clientes</a><a class="btn sec" href="#/consultas">Consultas</a><a class="btn sec" href="#/estadisticas">Ventas y estadística</a></div></section>
       <div id="t-seguridad"></div><div id="t-nube"></div>
       <section class="card"><h2>Respaldo y paso de datos entre PC y celular</h2>
         <p class="sub">El archivo va cifrado con AES-256. Al importarlo en otro dispositivo los datos se <b>unen</b>, no se reemplazan. Si olvidas la clave del respaldo no se puede recuperar.</p>

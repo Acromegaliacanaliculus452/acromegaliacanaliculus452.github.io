@@ -18,6 +18,7 @@
     const esperando = abiertas.filter((o) => o.estado === 'cotizado');
     const atrasadas = abiertas.filter((o) => o.estado !== 'listo' && o.ingreso.fechaPromesa && o.ingreso.fechaPromesa < ui.hoy());
     const porCobrar = ordenes.filter((o) => !logica.estaAbierta(o)).reduce((s, o) => s + Math.max(0, logica.totales(o, iva).saldo), 0);
+    const cons = logica.resumenConsultas(await datos.consultas(), mes);
     const dias = local.ultimoRespaldo ? Math.floor((Date.now() - new Date(local.ultimoRespaldo)) / 86400000) : null;
     const sincronizada = window.TSI.nube.conectada();
     const recienSincronizada = sincronizada && window.TSI.nube.ultima() && Date.now() - new Date(window.TSI.nube.ultima()) < 3 * 86400000;
@@ -32,6 +33,7 @@
         <a class="kpi" href="#/ordenes/listo"><small>Listos para entregar</small><strong>${listas.length}</strong><em>avisar al cliente</em></a>
         <a class="kpi" href="#/ordenes/cotizado"><small>Esperando aprobación</small><strong>${esperando.length}</strong><em>cotizaciones</em></a>
         <a class="kpi" href="#/estadisticas"><small>Ventas del mes</small><strong>${pesos(e.ventas)}</strong><em>recaudado ${pesos(e.recaudo)}</em></a>
+        <a class="kpi" href="#/consultas"><small>Consultas del mes</small><strong>${cons.concretadas} / ${cons.contactos}</strong><em>${cons.tasa === null ? 'concretadas / contactos' : cons.tasa + '% concretadas'}</em></a>
         <a class="kpi" href="#/ordenes/saldo"><small>Por cobrar</small><strong>${pesos(porCobrar)}</strong><em>equipos ya entregados</em></a>
       </div>
       <div class="dos">

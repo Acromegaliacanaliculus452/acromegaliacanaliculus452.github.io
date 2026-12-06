@@ -1,7 +1,7 @@
 /* Reglas del negocio, sin pantalla ni base de datos. Se prueban con Node (tests/). */
 (function (raiz) {
   /* Se ve en Más (Ajustes). Al publicar: subir este número junto con CACHE_NAME en sw.js. */
-  const VERSION = { numero: 11, fecha: '2026-12-05' };
+  const VERSION = { numero: 12, fecha: '2026-12-05' };
 
   const ESTADOS = [
     { id: 'recibido', nombre: 'Recibido', color: '#4da6ff' },
@@ -223,7 +223,27 @@
     return { cambios, nuevos, actualizados };
   }
 
-  const api = { VERSION, mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
+  /* Consultas: clientes que preguntaron por un servicio o una cotización, hayan dejado el equipo o no.
+     Estados: pendiente (sin respuesta aún), concretada (se hizo el trabajo) y perdida (no siguió). */
+  const ESTADOS_CONSULTA = [
+    { id: 'pendiente', nombre: 'Pendiente', color: '#ffd166' },
+    { id: 'concretada', nombre: 'Se concretó', color: '#6dff9d' },
+    { id: 'perdida', nombre: 'No siguió', color: '#a9bfd6' }
+  ];
+  function resumenConsultas(consultas, mes) {
+    const r = { contactos: 0, concretadas: 0, perdidas: 0, pendientes: 0, tasa: null, valorConcretado: 0 };
+    for (const c of consultas) {
+      if (c.borrado || mesDe(c.fecha) !== mes) continue;
+      r.contactos++;
+      if (c.estado === 'concretada') { r.concretadas++; r.valorConcretado += Number(c.valor) || 0; }
+      else if (c.estado === 'perdida') r.perdidas++;
+      else r.pendientes++;
+    }
+    if (r.contactos) r.tasa = Math.round(r.concretadas / r.contactos * 100);
+    return r;
+  }
+
+  const api = { ESTADOS_CONSULTA, resumenConsultas, VERSION,mensajeCliente, ESTADOS, CERRADOS, estadoInfo, estaAbierta, totales, mesDe, mesesHasta, estadisticaMes, siguienteNumero, unirOrden, unirColeccion, masNuevo, comparable, numerosRepetidos };
   raiz.TSI = raiz.TSI || {};
   raiz.TSI.logica = api;
   if (typeof module !== 'undefined') module.exports = api;

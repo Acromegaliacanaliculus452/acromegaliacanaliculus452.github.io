@@ -61,7 +61,12 @@
 
   const vivos = (l) => l.filter((x) => !x.borrado);
   const ordenes = async () => vivos(await db.todos('ordenes')).sort((a, b) => b.creado.localeCompare(a.creado));
-  const clientes = async () => vivos(await db.todos('clientes')).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  /* Las consultas se guardan junto a los clientes (así viajan en la sincronización y el respaldo sin cambiar su formato),
+     marcadas con tipo "consulta"; no aparecen en la lista de clientes. */
+  const esConsulta = (c) => c.tipo === 'consulta';
+  const clientes = async () => vivos(await db.todos('clientes')).filter((c) => !esConsulta(c)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const consultas = async () => vivos(await db.todos('clientes')).filter(esConsulta).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.creado).localeCompare(String(a.creado)));
+  const guardarConsulta = (c) => guardarCliente(Object.assign(c, { tipo: 'consulta' }));
   const orden = (i) => db.uno('ordenes', i);
   const cliente = (i) => db.uno('clientes', i);
 
@@ -127,6 +132,6 @@
   window.TSI.datos = {
     id, ahora, TIPOS, ACCESORIOS, ESTADO_FISICO, PRUEBAS, METODOS, TIPOS_ITEM,
     local, guardarLocal, negocio, guardarNegocio, ordenes, clientes, orden, cliente,
-    guardarCliente, guardarOrden, crearOrden, cambiarEstado, quitar, borrarOrden, guardarFoto, borrarFoto, fotosDe: db.fotosDe
+    consultas, guardarConsulta, guardarCliente, guardarOrden, crearOrden, cambiarEstado, quitar, borrarOrden, guardarFoto, borrarFoto, fotosDe: db.fotosDe
   };
 })();
